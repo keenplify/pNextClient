@@ -7,13 +7,70 @@
 #include <goldsrc/cstrike/weapons.h>
 #include <goldsrc/cvar.h>
 #include <goldsrc/entity.h>
+#include <goldsrc/pmove.h>
 #include <mathlib/vector.h>
 #include <strtools.h>
 #include "shared_util.h"
 
 
+#include <optional>
+#include <string_view>
+
 #include <crosshair/crosshair.h>
+#include <crosshair/server_profile.h>
 #include <cvars/cvar_defaults.h>
+
+namespace
+{
+    // The account crosshair of the match being played; none outside one.
+    std::optional<crosshair::ShareCodeCrosshair> g_ServerCrosshair;
+
+    // The crosshair of the player watched in first person, with that player's index.
+    std::optional<crosshair::ShareCodeCrosshair> g_SpectatedCrosshair;
+    int g_SpectatedPlayer = 0;
+    bool g_SpectatedScoped = false;
+
+    int HandleServerCrosshair(const char*, int size, void* data)
+    {
+        const char* text = static_cast<const char*>(data);
+        crosshair::ShareCodeCrosshair decoded{};
+
+        if (size > 0 && crosshair::ParseServerProfile(std::string_view(text, strnlen(text, size)), decoded))
+        {
+            g_ServerCrosshair = decoded;
+        }
+        else
+        {
+            g_ServerCrosshair.reset();
+        }
+
+        return 1;
+    }
+
+    // A target byte, a scoped byte and the target's profile; a zero target clears it.
+    int HandleSpectatedCrosshair(const char*, int size, void* data)
+    {
+        const unsigned char* bytes = static_cast<const unsigned char*>(data);
+        crosshair::ShareCodeCrosshair decoded{};
+
+        g_SpectatedCrosshair.reset();
+        g_SpectatedPlayer = 0;
+
+        if (size > 2 && bytes[0] != 0)
+        {
+            const char* text = static_cast<const char*>(data) + 2;
+
+            if (crosshair::ParseServerProfile(std::string_view(text, strnlen(text, size - 2)), decoded))
+            {
+                g_SpectatedCrosshair = decoded;
+                g_SpectatedPlayer = bytes[0];
+                g_SpectatedScoped = bytes[1] != 0;
+            }
+        }
+
+        return 1;
+    }
+} // namespace
 
 HudCrosshair::HudCrosshair(nitroapi::NitroApiInterface *nitro_api) :
     nitroapi::NitroApiHelper(nitro_api),
@@ -41,6 +98,24 @@ void HudCrosshair::Init()
     cl_crosshair_size_ = cl_enginefunc()->pfnGetCvarPointer("cl_crosshair_size");
     cl_crosshair_translucent_ = cl_enginefunc()->pfnGetCvarPointer("cl_crosshair_translucent");
     cl_dynamiccrosshair_ = cl_enginefunc()->pfnGetCvarPointer("cl_dynamiccrosshair");
+
+    auto register_archived = [this](const cvars::CvarDefault& cvar) {
+        return cl_enginefunc()->pfnRegisterVariable(cvar.name, cvar.value, goldsrc::FCVAR_ARCHIVE);
+    };
+
+    cl_crosshair_mode_ = register_archived(cvars::kCrosshairMode);
+    cl_crosshairstyle_ = register_archived(cvars::kCrosshairCs2Style);
+    cl_crosshairsize_ = register_archived(cvars::kCrosshairCs2Size);
+    cl_crosshairgap_ = register_archived(cvars::kCrosshairCs2Gap);
+    cl_crosshairthickness_ = register_archived(cvars::kCrosshairCs2Thickness);
+    cl_crosshairdot_ = register_archived(cvars::kCrosshairCs2Dot);
+    cl_crosshair_t_ = register_archived(cvars::kCrosshairCs2T);
+    cl_crosshair_drawoutline_ = register_archived(cvars::kCrosshairCs2Outline);
+    cl_crosshairalpha_ = register_archived(cvars::kCrosshairCs2Alpha);
+    cl_crosshair_server_ = register_archived(cvars::kCrosshairServer);
+
+    cl_enginefunc()->pfnHookUserMsg(crosshair::kServerProfileMessage, HandleServerCrosshair);
+    cl_enginefunc()->pfnHookUserMsg(crosshair::kSpectatedProfileMessage, HandleSpectatedCrosshair);
 }
 
 void HudCrosshair::VidInit()
@@ -52,6 +127,26 @@ void HudCrosshair::VidInit()
     m_iCrosshairScaleBase = 0;
     m_szLastCrosshairColor[0] = '\0';
     m_szLastCrosshairSize[0] = '\0';
+}
+
+void HudCrosshair::InitHUDData()
+{
+    g_ServerCrosshair.reset();
+    g_SpectatedCrosshair.reset();
+    g_SpectatedPlayer = 0;
+}
+
+// The dead and the spectating get no weapon crosshair from the game; in first person they
+// see the watched player's, at rest.
+void HudCrosshair::Draw(float time)
+{
+    if (!g_SpectatedCrosshair || g_SpectatedScoped || cl_crosshair_server_->value == 0.0f)
+        return;
+
+    if (g_iUser1 != goldsrc::OBS_IN_EYE || g_iUser2 != g_SpectatedPlayer)
+        return;
+
+    DrawCs2Crosshair(*g_SpectatedCrosshair, 0);
 }
 
 int HudCrosshair::get_center_x() const
@@ -155,8 +250,18 @@ void HudCrosshair::DrawCrosshair(float flTime, int weaponid)
         }
     }
 
+    const bool server_crosshair = g_ServerCrosshair.has_value() && cl_crosshair_server_->value != 0.0f;
+    const bool cs2_mode = server_crosshair || (int)cl_crosshair_mode_->value == crosshair::kModeCs2;
+    const int cs2_style = server_crosshair
+        ? g_ServerCrosshair->settings.style
+        : std::clamp((int)cl_crosshairstyle_->value, 0, crosshair::kCs2StyleCount - 1);
+    const bool movement_spread = cs2_mode
+        ? crosshair::Cs2SpreadsWithMovement(cs2_style)
+        : cl_dynamiccrosshair_ && cl_dynamiccrosshair_->value != 0.0;
+    const int rest_distance = iDistance;
+
     int accuracy_flags = GetWeaponAccuracyFlags(weaponid);
-    if (accuracy_flags && cl_dynamiccrosshair_ && cl_dynamiccrosshair_->value != 0.0 && !(*cl()->gHUD->m_iHideHUDDisplay & 1))
+    if (accuracy_flags && movement_spread && !(*cl()->gHUD->m_iHideHUDDisplay & 1))
     {
         if (g_LastPlayerState.client.flags & goldsrc::FL_ONGROUND || !(accuracy_flags & 1))
         {
@@ -230,6 +335,43 @@ void HudCrosshair::DrawCrosshair(float flTime, int weaponid)
 
     if ((float)iDistance > m_flCrosshairDistance)
         m_flCrosshairDistance = (float)iDistance;
+
+    if (cs2_mode)
+    {
+        // The weapon's own resting distance stays out: the gap setting replaces it.
+        float spread = (float)(iDistance - rest_distance);
+
+        if (crosshair::Cs2SpreadsWithShots(cs2_style))
+        {
+            spread += m_flCrosshairDistance - (float)iDistance;
+        }
+
+        if (server_crosshair)
+        {
+            DrawCs2Crosshair(*g_ServerCrosshair, (int)std::lround(spread));
+
+            return;
+        }
+
+        crosshair::ShareCodeCrosshair own{};
+        own.settings.style = cs2_style;
+        own.settings.length = std::clamp(cl_crosshairsize_->value, 0.0f, 255.0f);
+        own.settings.gap = std::clamp(cl_crosshairgap_->value, -128.0f, 127.0f);
+        own.settings.thickness = std::clamp(cl_crosshairthickness_->value, 0.0f, 255.0f);
+        own.settings.dot = cl_crosshairdot_->value != 0.0f;
+        own.settings.t_style = cl_crosshair_t_->value != 0.0f;
+        own.outline = cl_crosshair_drawoutline_->value != 0.0f;
+        own.alpha = std::clamp((int)cl_crosshairalpha_->value, 0, 255);
+
+        CalculateCrosshairColor();
+        own.red = m_color.r;
+        own.green = m_color.g;
+        own.blue = m_color.b;
+
+        DrawCs2Crosshair(own, (int)std::lround(spread));
+
+        return;
+    }
 
     int iBarSize = crosshair::BarSize(m_flCrosshairDistance, iDistance);
 
@@ -420,5 +562,47 @@ void HudCrosshair::DrawCrosshairEx(int iBarSize, float flCrosshairDistance, bool
     else if (type == crosshair::kTypeDot)
     {
         pfnFillRGBA(get_center_x() - 1, (screeninfo_.iHeight / 2) - 1, 3, 3, r, g, b, a);
+    }
+}
+
+void HudCrosshair::DrawCs2Crosshair(const crosshair::ShareCodeCrosshair& drawn, int spread)
+{
+    const crosshair::Cs2Settings& settings = drawn.settings;
+
+    const crosshair::Cs2Shape shape =
+        crosshair::Cs2BuildShape(settings, get_center_x(), screeninfo_.iHeight / 2, screeninfo_.iHeight, spread);
+    const int alpha = drawn.alpha;
+
+    if (drawn.outline)
+    {
+        for (int i = 0; i < shape.count; i++)
+        {
+            const crosshair::Rect& rect = shape.rects[i];
+
+            cl_enginefunc()->pfnFillRGBABlend(
+                rect.left - 1,
+                rect.top - 1,
+                rect.right - rect.left + 2,
+                rect.bottom - rect.top + 2,
+                0,
+                0,
+                0,
+                alpha);
+        }
+    }
+
+    for (int i = 0; i < shape.count; i++)
+    {
+        const crosshair::Rect& rect = shape.rects[i];
+
+        cl_enginefunc()->pfnFillRGBABlend(
+            rect.left,
+            rect.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            drawn.red,
+            drawn.green,
+            drawn.blue,
+            alpha);
     }
 }
