@@ -23,7 +23,8 @@ if ([string]::IsNullOrWhiteSpace($Ref)) {
     }
 }
 
-$repository = gh repo view --json nameWithOwner --jq .nameWithOwner
+# Name origin explicitly: in a fork, gh otherwise resolves to the parent repository.
+$repository = gh repo view (git -C $repositoryRoot remote get-url origin) --json nameWithOwner --jq .nameWithOwner
 if ($LASTEXITCODE -ne 0) { throw "Could not determine the GitHub repository." }
 
 # The workflow builds what is on GitHub, not the local checkout.

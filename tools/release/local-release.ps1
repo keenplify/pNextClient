@@ -102,7 +102,8 @@ Compress-Archive -Path "out\pdb\Release\*.pdb" -DestinationPath $pdbArchive -Com
 # and checks these values, and the 1.6 Competitive helper records them next to its pin.
 $manifest = [ordered]@{
     schemaVersion    = 1
-    repository       = (gh repo view --json nameWithOwner --jq .nameWithOwner)
+    # origin by name: in a fork, gh otherwise resolves to the parent repository
+    repository       = (gh repo view (git remote get-url origin) --json nameWithOwner --jq .nameWithOwner)
     tag              = $Tag
     commit           = $commit
     archiveName      = $archiveName
