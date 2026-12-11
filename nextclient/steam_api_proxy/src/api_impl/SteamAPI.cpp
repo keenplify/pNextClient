@@ -1,6 +1,3 @@
-#ifndef _WINDOWS
-#include <tier0/platform.h>
-#endif
 #include <steam/steam_api.h>
 #include <steam/steam_gameserver.h>
 #include <steam_api_proxy/next_steam_api_proxy.h>
@@ -11,15 +8,11 @@
 #include <nitro_utils/platform.h>
 #else
 #include <fstream>
-#include <climits>
 #include <iostream>
 
 #include <signal.h>
 #include <execinfo.h>
 
-#include <nitroapi/NitroApiInterface.h>
-#include <next_client_mini/client_mini.h>
-#undef GetProcAddress
 #include <nitro_utils/platform.h>
 #endif
 
@@ -215,8 +208,7 @@ void SetSigHandlers()
 }
 #endif
 
-// Loads the modules and, on Linux, initializes NitroApi and client_mini early, as the engine
-// expects the first loaded Steam API library to do. The emulator is not loaded here: the stock
+// Loads the stock library and prepares the caches. The emulator is not loaded here: the stock
 // library stays the first choice and the emulator is only pulled in when Steam is unavailable.
 void Initialize()
 {
@@ -239,23 +231,6 @@ void Initialize()
         fprintf(stderr, "steam_api_orig.dll not found, the emulator will be used\n");
 #endif
     }
-
-#ifndef _WINDOWS
-    CSysModule* nitro_module = Sys_LoadModule("nitro_api2.so");
-    CreateInterfaceFn nitro_factory = Sys_GetFactory(nitro_module);
-    if (nitro_factory == nullptr)
-        std::cerr << "nitro_factory is null\n";
-    nitroapi::NitroApiInterface* nitroapi = (nitroapi::NitroApiInterface*)nitro_factory(NITROAPI_INTERFACE_VERSION, nullptr);
-
-    CSysModule* client_mini_module = Sys_LoadModule("cstrike/cl_dlls/client_mini.so");
-    CreateInterfaceFn client_mini_factory = Sys_GetFactory(client_mini_module);
-    if (client_mini_factory == nullptr)
-        std::cerr << "client_mini_factory is null\n";
-    ClientMiniInterface* client_mini = (ClientMiniInterface*)client_mini_factory(CLIENT_MINI_INTERFACE_VERSION, nullptr);
-
-    nitroapi->Initialize(nullptr, nullptr, nullptr);
-    client_mini->Init(nitroapi);
-#endif
 
     if (g_StockModule != nullptr)
     {

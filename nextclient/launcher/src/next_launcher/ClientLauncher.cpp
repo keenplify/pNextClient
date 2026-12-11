@@ -472,10 +472,18 @@ ClientLauncher::EngineSessionResult ClientLauncher::RunEngine()
 
 CSysModule* ClientLauncher::LoadSteamProxy()
 {
-    CSysModule* module = Sys_LoadModule("steam_api.dll");
+    // On Linux hw.so loads the proxy as libsteam_api.so; loading the same file here keeps the
+    // launcher and the engine on one module, one provider and one crash-handler registration.
+#ifdef _WIN32
+    constexpr const char* kSteamProxyModule = "steam_api.dll";
+#else
+    constexpr const char* kSteamProxyModule = "libsteam_api.so";
+#endif
+
+    CSysModule* module = Sys_LoadModule(kSteamProxyModule);
     if (!module)
     {
-        ReportModuleLoadError("Module steam_api.dll not found");
+        ReportModuleLoadError(std::string("Module ") + kSteamProxyModule + " not found");
         return nullptr;
     }
 
@@ -485,8 +493,8 @@ CSysModule* ClientLauncher::LoadSteamProxy()
     if (!set_handler)
     {
         ReportModuleLoadError(
-            "NextSteamProxy_SetSEH not found in steam_api.dll.\n"
-            "Make sure you use the steam_api.dll from NextClient and not the original steam_api.dll"
+            std::string("NextSteamProxy_SetSEH not found in ") + kSteamProxyModule + ".\n"
+            "Make sure you use the " + kSteamProxyModule + " from NextClient and not the original Steam API library"
         );
         return nullptr;
     }

@@ -6,7 +6,7 @@ pNextClient ships a Steam API emulator so the game starts without a running Stea
 
 The engine loads NextClient's `steam_api` proxy first. The proxy forwards every call to the original Steam API library (`steam_api_orig.dll` / `libsteam_api_orig.so`) while Steam is running, so players with Steam keep their real identity, avatars, server lists and VAC tickets. When that library is absent, or its `SteamAPI_Init` fails because Steam is not running, the proxy loads the emulator instead and delegates to it for the rest of the process. The emulator answers the engine's ownership and identity checks locally, so the game starts and plays on non-VAC servers.
 
-On Linux the proxy must be the library `hw.so` loads, so the release installs the proxy as `libsteam_api.so` and keeps the original Steam library beside it as `libsteam_api_orig.so`. The installer renames the stock file before laying the release over the game files, and the marker file `platform/steam/pnextclient-emulator.marker` tells it the rename has already happened.
+On Linux the proxy must be the library `hw.so` loads, so the release installs the proxy as `libsteam_api.so` and keeps the original Steam library beside it as `libsteam_api_orig.so`; the launcher loads that same file, so the engine and launcher share one proxy state. The installer renames the stock file before laying the release over the game files, and the marker file `platform/steam/pnextclient-emulator.marker` tells it the rename has already happened. `steam_api.dll` is not installed on Linux.
 
 ## Player identity
 

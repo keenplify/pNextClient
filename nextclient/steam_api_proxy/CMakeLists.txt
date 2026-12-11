@@ -50,8 +50,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
-        nitro_api::nitro_api
-        NextClient::client_mini
+        nitro_utils::nitro_utils
 )
 
 if (UNIX)

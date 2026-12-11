@@ -14,9 +14,6 @@ if (@NEXTCLIENT_INSTALL_PLATFORM@ STREQUAL Windows)
     # Goldberg emulator fallback, built by tools/build-gbe.ps1 into NEXTCLIENT_GBE_BINARY_DIR.
     list(APPEND INSTALL_LIBRARY_SOURCES [==[@NEXTCLIENT_GBE_BINARY_DIR@/steam_api_gbe.dll]==])
 else ()
-    # On Linux hw.so loads libsteam_api.so by name: the proxy replaces the stock library there,
-    # and forwards to the stock one (libsteam_api_orig.so) while Steam runs.
-    list(APPEND INSTALL_LIBRARY_SOURCES [==[$<TARGET_FILE:steam_api_proxy>]==])
     # Goldberg emulator fallback, built by tools/build-gbe.sh into NEXTCLIENT_GBE_BINARY_DIR.
     list(APPEND INSTALL_LIBRARY_SOURCES [==[@NEXTCLIENT_GBE_BINARY_DIR@/libsteam_api_gbe.so]==])
 endif ()
