@@ -9,6 +9,8 @@ NextClient extends Counter-Strike 1.6 for players and developers of server modif
 
 *The official version of NextClient ships without a Steam emulator. The Next21 team does not develop one. The GitHub version requires a purchased copy of Counter-Strike 1.6 and a running Steam client.*
 
+*pNextClient, this fork, ships the open-source Goldberg emulator: the game runs without the Steam client. With Steam running you keep your real identity, avatars and access to VAC-secured servers. Details: [docs/steam-emulator.md](docs/steam-emulator.md).*
+
 *Some antivirus engines flag NextClient binaries. These are heuristic false positives caused by runtime detouring of engine functions. Official builds are produced from the source code of this repository by GitHub Actions and carry a signed build provenance attestation. Details and false positive reporting: [docs/reporting-av-false-positives.md](docs/reporting-av-false-positives.md).*
 
 ## Getting started

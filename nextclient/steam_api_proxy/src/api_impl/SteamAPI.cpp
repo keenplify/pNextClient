@@ -6,6 +6,7 @@
 #include <steam_api_proxy/next_steam_api_proxy.h>
 
 #ifdef _WINDOWS
+#include <cstdio>
 #include <Windows.h>
 #include <nitro_utils/platform.h>
 #else
@@ -25,10 +26,10 @@
 using namespace nitro_utils;
 
 typedef bool (*Bool_NoParams_Func) ();
-typedef bool (*Void_NoParams_Func) ();
-typedef bool (*Void_CCallbackBase_int_Func) (class CCallbackBase* pCallback, int iCallback);
-typedef bool (*Void_CCallbackBase_Func) (class CCallbackBase* pCallback);
-typedef bool (*Void_CCallbackBase_SteamAPICall_t_Func) (class CCallbackBase* pCallback, SteamAPICall_t hAPICall);
+typedef void (*Void_NoParams_Func) ();
+typedef void (*Void_CCallbackBase_int_Func) (class CCallbackBase* pCallback, int iCallback);
+typedef void (*Void_CCallbackBase_Func) (class CCallbackBase* pCallback);
+typedef void (*Void_CCallbackBase_SteamAPICall_t_Func) (class CCallbackBase* pCallback, SteamAPICall_t hAPICall);
 
 typedef bool (*SteamGameServer_Init_Func) (uint32 unIP, uint16 usSteamPort, uint16 usGamePort, uint16 usQueryPort, EServerMode eServerMode, const char* pchVersionString);
 typedef ISteamGameServer* (*SteamGameServer_Func) ();
@@ -51,52 +52,131 @@ typedef ISteamScreenshots* (*SteamScreenshots_Func) ();
 typedef ISteamHTTP* (*SteamHTTP_Func) ();
 typedef ISteamUnifiedMessages* (*SteamUnifiedMessages_Func) ();
 
-static SysModule g_ValueModule;
+// The Steam API provider the proxy currently delegates to. The stock library is preferred so
+// players with a running Steam client keep their real identity and features. When the stock
+// library is absent, or its SteamAPI_Init fails (Steam is not running), the proxy switches to
+// the Goldberg emulator (Detanup01/gbe_fork), which answers every call locally.
+enum class SteamApiProvider
+{
+    None,
+    Stock,
+    Emulator
+};
 
-static NextSteamProxy_ExceptionFunc g_ExceptionCallback;
+// Resolved per provider, because the two libraries expose the same functions.
+struct SteamApiFuncs
+{
+    Bool_NoParams_Func SteamAPI_Init_func = nullptr;
+    Void_NoParams_Func SteamAPI_Shutdown_func = nullptr;
+    Void_NoParams_Func SteamAPI_RunCallbacks_func = nullptr;
+    Void_CCallbackBase_int_Func SteamAPI_RegisterCallback_func = nullptr;
+    Void_CCallbackBase_Func SteamAPI_UnregisterCallback_func = nullptr;
+    Void_CCallbackBase_SteamAPICall_t_Func SteamAPI_RegisterCallResult_func = nullptr;
+    Void_CCallbackBase_SteamAPICall_t_Func SteamAPI_UnregisterCallResult_func = nullptr;
+    SteamAPI_UseBreakpadCrashHandler_Func SteamAPI_UseBreakpadCrashHandler_func = nullptr;
+    SteamAPI_SetBreakpadAppID_Func SteamAPI_SetBreakpadAppID_func = nullptr;
+    SteamAPI_WriteMiniDump_Func SteamAPI_WriteMiniDump_func = nullptr;
+    SteamAPI_SetMiniDumpComment_Func SteamAPI_SetMiniDumpComment_func = nullptr;
+    SteamUser_Func SteamUser_func = nullptr;
+    SteamFriends_Func SteamFriends_func = nullptr;
+    SteamUtils_Func SteamUtils_func = nullptr;
+    SteamMatchmaking_Func SteamMatchmaking_func = nullptr;
+    SteamUserStats_Func SteamUserStats_func = nullptr;
+    SteamApps_Func SteamApps_func = nullptr;
+    SteamNetworking_Func SteamNetworking_func = nullptr;
+    SteamMatchmakingServers_Func SteamMatchmakingServers_func = nullptr;
+    SteamRemoteStorage_Func SteamRemoteStorage_func = nullptr;
+    SteamScreenshots_Func SteamScreenshots_func = nullptr;
+    SteamHTTP_Func SteamHTTP_func = nullptr;
+    SteamUnifiedMessages_Func SteamUnifiedMessages_func = nullptr;
+    SteamGameServer_Init_Func SteamGameServer_Init_func = nullptr;
+    Void_NoParams_Func SteamGameServer_Shutdown_func = nullptr;
+    Void_NoParams_Func SteamGameServer_RunCallbacks_func = nullptr;
+    SteamGameServer_Func SteamGameServer_func = nullptr;
+};
 
-static Bool_NoParams_Func SteamAPI_Init_func = nullptr;
-static Void_NoParams_Func SteamAPI_Shutdown_func = nullptr;
-static Void_NoParams_Func SteamAPI_RunCallbacks_func = nullptr;
-static Void_CCallbackBase_int_Func SteamAPI_RegisterCallback_func = nullptr;
-static Void_CCallbackBase_Func SteamAPI_UnregisterCallback_func = nullptr;
-static Void_CCallbackBase_SteamAPICall_t_Func SteamAPI_RegisterCallResult_func = nullptr;
-static Void_CCallbackBase_SteamAPICall_t_Func SteamAPI_UnregisterCallResult_func = nullptr;
-static SteamAPI_UseBreakpadCrashHandler_Func SteamAPI_UseBreakpadCrashHandler_func = nullptr;
-static SteamAPI_SetBreakpadAppID_Func SteamAPI_SetBreakpadAppID_func = nullptr;
-static SteamAPI_WriteMiniDump_Func SteamAPI_WriteMiniDump_func = nullptr;
-static SteamAPI_SetMiniDumpComment_Func SteamAPI_SetMiniDumpComment_func = nullptr;
-static SteamUser_Func SteamUser_func = nullptr;
-static SteamFriends_Func SteamFriends_func = nullptr;
-static SteamUtils_Func SteamUtils_func = nullptr;
-static SteamMatchmaking_Func SteamMatchmaking_func = nullptr;
-static SteamUserStats_Func SteamUserStats_func = nullptr;
-static SteamApps_Func SteamApps_func = nullptr;
-static SteamNetworking_Func SteamNetworking_func = nullptr;
-static SteamMatchmakingServers_Func SteamMatchmakingServers_func = nullptr;
-static SteamRemoteStorage_Func SteamRemoteStorage_func = nullptr;
-static SteamScreenshots_Func SteamScreenshots_func = nullptr;
-static SteamHTTP_Func SteamHTTP_func = nullptr;
-static SteamUnifiedMessages_Func SteamUnifiedMessages_func = nullptr;
-static SteamGameServer_Init_Func SteamGameServer_Init_func = nullptr;
-static Void_NoParams_Func SteamGameServer_Shutdown_func = nullptr;
-static Void_NoParams_Func SteamGameServer_RunCallbacks_func = nullptr;
-static SteamGameServer_Func SteamGameServer_func = nullptr;
+static SysModule g_StockModule = nullptr;
+static SysModule g_EmulatorModule = nullptr;
+
+static SteamApiProvider g_Provider = SteamApiProvider::None;
+static bool g_Initialized = false;
+
+static SteamApiFuncs g_StockFuncs;
+static SteamApiFuncs g_EmulatorFuncs;
+
+static NextSteamProxy_ExceptionFunc g_ExceptionCallback = nullptr;
+
+template <typename TFunc>
+TFunc ResolveFunc(SysModule module, TFunc& cached, const char* name)
+{
+    if (cached == nullptr)
+        cached = reinterpret_cast<TFunc>(GetProcAddress(module, name));
+
+    return cached;
+}
+
+#define RESOLVE_FUNC(funcs, member, name) ResolveFunc(module, funcs.member, name)
+#define RESOLVE_ALL_FUNCS(funcs) \
+    RESOLVE_FUNC(funcs, SteamAPI_Init_func, "SteamAPI_Init"); \
+    RESOLVE_FUNC(funcs, SteamAPI_Shutdown_func, "SteamAPI_Shutdown"); \
+    RESOLVE_FUNC(funcs, SteamAPI_RunCallbacks_func, "SteamAPI_RunCallbacks"); \
+    RESOLVE_FUNC(funcs, SteamAPI_RegisterCallback_func, "SteamAPI_RegisterCallback"); \
+    RESOLVE_FUNC(funcs, SteamAPI_UnregisterCallback_func, "SteamAPI_UnregisterCallback"); \
+    RESOLVE_FUNC(funcs, SteamAPI_RegisterCallResult_func, "SteamAPI_RegisterCallResult"); \
+    RESOLVE_FUNC(funcs, SteamAPI_UnregisterCallResult_func, "SteamAPI_UnregisterCallResult"); \
+    RESOLVE_FUNC(funcs, SteamAPI_UseBreakpadCrashHandler_func, "SteamAPI_UseBreakpadCrashHandler"); \
+    RESOLVE_FUNC(funcs, SteamAPI_SetBreakpadAppID_func, "SteamAPI_SetBreakpadAppID"); \
+    RESOLVE_FUNC(funcs, SteamAPI_WriteMiniDump_func, "SteamAPI_WriteMiniDump"); \
+    RESOLVE_FUNC(funcs, SteamAPI_SetMiniDumpComment_func, "SteamAPI_SetMiniDumpComment"); \
+    RESOLVE_FUNC(funcs, SteamUser_func, "SteamUser"); \
+    RESOLVE_FUNC(funcs, SteamFriends_func, "SteamFriends"); \
+    RESOLVE_FUNC(funcs, SteamUtils_func, "SteamUtils"); \
+    RESOLVE_FUNC(funcs, SteamMatchmaking_func, "SteamMatchmaking"); \
+    RESOLVE_FUNC(funcs, SteamUserStats_func, "SteamUserStats"); \
+    RESOLVE_FUNC(funcs, SteamApps_func, "SteamApps"); \
+    RESOLVE_FUNC(funcs, SteamNetworking_func, "SteamNetworking"); \
+    RESOLVE_FUNC(funcs, SteamMatchmakingServers_func, "SteamMatchmakingServers"); \
+    RESOLVE_FUNC(funcs, SteamRemoteStorage_func, "SteamRemoteStorage"); \
+    RESOLVE_FUNC(funcs, SteamScreenshots_func, "SteamScreenshots"); \
+    RESOLVE_FUNC(funcs, SteamHTTP_func, "SteamHTTP"); \
+    RESOLVE_FUNC(funcs, SteamUnifiedMessages_func, "SteamUnifiedMessages"); \
+    RESOLVE_FUNC(funcs, SteamGameServer_Init_func, "SteamGameServer_Init"); \
+    RESOLVE_FUNC(funcs, SteamGameServer_Shutdown_func, "SteamGameServer_Shutdown"); \
+    RESOLVE_FUNC(funcs, SteamGameServer_RunCallbacks_func, "SteamGameServer_RunCallbacks"); \
+    RESOLVE_FUNC(funcs, SteamGameServer_func, "SteamGameServer")
+
+static void ResolveAllFuncs(SysModule module, SteamApiFuncs& funcs)
+{
+    RESOLVE_ALL_FUNCS(funcs);
+}
 
 #ifdef _WINDOWS
-void Initialize()
+static SysModule LoadStockModule()
 {
-    g_ValueModule = LoadSysModule("steam_api_orig.dll");
-    if (g_ValueModule != nullptr)
-        return;
+    SysModule module = LoadSysModule("steam_api_orig.dll");
+    if (module != nullptr)
+        return module;
 
-    g_ValueModule = LoadSysModule("platform\\steam\\steam_api_orig.dll");
-    if (g_ValueModule != nullptr)
-        return;
+    return LoadSysModule("platform\\steam\\steam_api_orig.dll");
+}
 
-    MessageBoxA(nullptr, "steam_api_orig.dll not found", "", MB_OK | MB_ICONERROR);
+static SysModule LoadEmulatorModule()
+{
+    return LoadSysModule("steam_api_gbe.dll");
 }
 #else
+static SysModule LoadStockModule()
+{
+    return LoadSysModule("libsteam_api_orig.so");
+}
+
+static SysModule LoadEmulatorModule()
+{
+    return LoadSysModule("libsteam_api_gbe.so");
+}
+#endif
+
+#ifndef _WINDOWS
 void SigHandler(int signum)
 {
     std::cerr << "Crash! signal " << signum << "\n";
@@ -133,15 +213,34 @@ void SetSigHandlers()
     signal(SIGILL, SigHandler);
     signal(SIGABRT, SigHandler);
 }
+#endif
 
+// Loads the modules and, on Linux, initializes NitroApi and client_mini early, as the engine
+// expects the first loaded Steam API library to do. The emulator is not loaded here: the stock
+// library stays the first choice and the emulator is only pulled in when Steam is unavailable.
 void Initialize()
 {
+    if (g_Initialized)
+        return;
+
+    g_Initialized = true;
+
+#ifndef _WINDOWS
     remove("crash_backtrace.txt");
     SetSigHandlers();
+#endif
 
-    g_ValueModule = LoadSysModule("libsteam_api_orig.so");
-    if (g_ValueModule == nullptr)
-        std::cerr << "g_ValueModule is null\n";
+    g_StockModule = LoadStockModule();
+    if (g_StockModule == nullptr)
+    {
+#ifndef _WINDOWS
+        std::cerr << "libsteam_api_orig.so not found, the emulator will be used\n";
+#else
+        fprintf(stderr, "steam_api_orig.dll not found, the emulator will be used\n");
+#endif
+    }
+
+#ifndef _WINDOWS
     CSysModule* nitro_module = Sys_LoadModule("nitro_api2.so");
     CreateInterfaceFn nitro_factory = Sys_GetFactory(nitro_module);
     if (nitro_factory == nullptr)
@@ -156,49 +255,82 @@ void Initialize()
 
     nitroapi->Initialize(nullptr, nullptr, nullptr);
     client_mini->Init(nitroapi);
-}
 #endif
+
+    if (g_StockModule != nullptr)
+    {
+        g_Provider = SteamApiProvider::Stock;
+        ResolveAllFuncs(g_StockModule, g_StockFuncs);
+    }
+}
+
+// Loads the emulator and makes it the provider. Returns false when the emulator library is not
+// installed, in which case SteamAPI_Init reports failure and the engine shows its own error.
+bool EnsureEmulator()
+{
+    if (g_Provider == SteamApiProvider::Emulator)
+        return true;
+
+    if (g_EmulatorModule == nullptr)
+        g_EmulatorModule = LoadEmulatorModule();
+
+    if (g_EmulatorModule == nullptr)
+    {
+#ifndef _WINDOWS
+        std::cerr << "libsteam_api_gbe.so not found\n";
+#else
+        fprintf(stderr, "steam_api_gbe.dll not found\n");
+#endif
+        return false;
+    }
+
+    g_Provider = SteamApiProvider::Emulator;
+    ResolveAllFuncs(g_EmulatorModule, g_EmulatorFuncs);
+    return true;
+}
+
+const SteamApiFuncs& ActiveFuncs()
+{
+    if (!g_Initialized)
+        Initialize();
+
+    if (g_Provider == SteamApiProvider::Emulator)
+        return g_EmulatorFuncs;
+
+    // Without the stock library, serve the emulator even when SteamAPI_Init has not run yet.
+    if (g_Provider == SteamApiProvider::None)
+        EnsureEmulator();
+
+    return g_Provider == SteamApiProvider::Emulator ? g_EmulatorFuncs : g_StockFuncs;
+}
 
 void UnInitialize()
 {
-    if (g_ValueModule == nullptr)
+    if (!g_Initialized)
         return;
 
-    UnloadSysModule(g_ValueModule);
-    g_ValueModule = nullptr;
+    if (g_StockModule != nullptr)
+    {
+        UnloadSysModule(g_StockModule);
+        g_StockModule = nullptr;
+    }
+
+    if (g_EmulatorModule != nullptr)
+    {
+        UnloadSysModule(g_EmulatorModule);
+        g_EmulatorModule = nullptr;
+    }
+
+    g_Provider = SteamApiProvider::None;
+    g_Initialized = false;
 
     g_ExceptionCallback = nullptr;
 
-    SteamAPI_Init_func = nullptr;
-    SteamAPI_Shutdown_func = nullptr;
-    SteamAPI_RunCallbacks_func = nullptr;
-    SteamAPI_RegisterCallback_func = nullptr;
-    SteamAPI_UnregisterCallback_func = nullptr;
-    SteamAPI_RegisterCallResult_func = nullptr;
-    SteamAPI_UnregisterCallResult_func = nullptr;
-    SteamAPI_UseBreakpadCrashHandler_func = nullptr;
-    SteamAPI_SetBreakpadAppID_func = nullptr;
-    SteamAPI_WriteMiniDump_func = nullptr;
-    SteamAPI_SetMiniDumpComment_func = nullptr;
-    SteamUser_func = nullptr;
-    SteamFriends_func = nullptr;
-    SteamUtils_func = nullptr;
-    SteamMatchmaking_func = nullptr;
-    SteamUserStats_func = nullptr;
-    SteamApps_func = nullptr;
-    SteamNetworking_func = nullptr;
-    SteamMatchmakingServers_func = nullptr;
-    SteamRemoteStorage_func = nullptr;
-    SteamScreenshots_func = nullptr;
-    SteamHTTP_func = nullptr;
-    SteamUnifiedMessages_func = nullptr;
-    SteamGameServer_Init_func = nullptr;
-    SteamGameServer_Shutdown_func = nullptr;
-    SteamGameServer_RunCallbacks_func = nullptr;
-    SteamGameServer_func = nullptr;
+    g_StockFuncs = SteamApiFuncs();
+    g_EmulatorFuncs = SteamApiFuncs();
 }
 
-bool IsInitialized() { return g_ValueModule != nullptr; }
+bool IsInitialized() { return g_Initialized; }
 
 S_API void NextSteamProxy_SetSEH(NextSteamProxy_ExceptionFunc exception_callback)
 {
@@ -210,20 +342,29 @@ S_API bool SteamAPI_Init()
     if (!IsInitialized())
         Initialize();
 
-    if (!SteamAPI_Init_func)
-        SteamAPI_Init_func = reinterpret_cast<Bool_NoParams_Func>(GetProcAddress(g_ValueModule, "SteamAPI_Init"));
+    if (g_Provider == SteamApiProvider::Emulator)
+        return g_EmulatorFuncs.SteamAPI_Init_func();
 
-    return SteamAPI_Init_func();
+    if (g_Provider == SteamApiProvider::Stock && g_StockFuncs.SteamAPI_Init_func())
+        return true;
+
+    // The stock library is absent, or Steam is not running. Switch to the emulator for the rest
+    // of the process: the engine must see a successful init to start without Steam.
+    if (!EnsureEmulator())
+        return false;
+
+    return g_EmulatorFuncs.SteamAPI_Init_func();
 }
 
 S_API void SteamAPI_Shutdown()
 {
-    if (IsInitialized())
+    if (g_Provider == SteamApiProvider::Stock && g_StockFuncs.SteamAPI_Shutdown_func != nullptr)
     {
-        if (!SteamAPI_Shutdown_func)
-            SteamAPI_Shutdown_func = reinterpret_cast<Void_NoParams_Func>(GetProcAddress(g_ValueModule, "SteamAPI_Shutdown"));
-
-        SteamAPI_Shutdown_func();
+        g_StockFuncs.SteamAPI_Shutdown_func();
+    }
+    else if (g_Provider == SteamApiProvider::Emulator && g_EmulatorFuncs.SteamAPI_Shutdown_func != nullptr)
+    {
+        g_EmulatorFuncs.SteamAPI_Shutdown_func();
     }
 
     UnInitialize();
@@ -231,79 +372,37 @@ S_API void SteamAPI_Shutdown()
 
 S_API void SteamAPI_RunCallbacks()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamAPI_RunCallbacks_func)
-        SteamAPI_RunCallbacks_func = reinterpret_cast<Void_NoParams_Func>(GetProcAddress(g_ValueModule, "SteamAPI_RunCallbacks"));
-
-    SteamAPI_RunCallbacks_func();
+    ActiveFuncs().SteamAPI_RunCallbacks_func();
 }
 
 S_API void SteamAPI_RegisterCallback(class CCallbackBase* pCallback, int iCallback)
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamAPI_RegisterCallback_func)
-        SteamAPI_RegisterCallback_func = reinterpret_cast<Void_CCallbackBase_int_Func>(GetProcAddress(g_ValueModule, "SteamAPI_RegisterCallback"));
-
-    SteamAPI_RegisterCallback_func(pCallback, iCallback);
+    ActiveFuncs().SteamAPI_RegisterCallback_func(pCallback, iCallback);
 }
 
 S_API void SteamAPI_UnregisterCallback(class CCallbackBase* pCallback)
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamAPI_UnregisterCallback_func)
-        SteamAPI_UnregisterCallback_func = reinterpret_cast<Void_CCallbackBase_Func>(GetProcAddress(g_ValueModule, "SteamAPI_UnregisterCallback"));
-
-    SteamAPI_UnregisterCallback_func(pCallback);
+    ActiveFuncs().SteamAPI_UnregisterCallback_func(pCallback);
 }
 
 S_API void SteamAPI_RegisterCallResult(class CCallbackBase* pCallback, SteamAPICall_t hAPICall)
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamAPI_RegisterCallResult_func)
-        SteamAPI_RegisterCallResult_func = reinterpret_cast<Void_CCallbackBase_SteamAPICall_t_Func>(GetProcAddress(g_ValueModule, "SteamAPI_RegisterCallResult"));
-
-    SteamAPI_RegisterCallResult_func(pCallback, hAPICall);
+    ActiveFuncs().SteamAPI_RegisterCallResult_func(pCallback, hAPICall);
 }
 
 S_API void SteamAPI_UnregisterCallResult(class CCallbackBase* pCallback, SteamAPICall_t hAPICall)
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamAPI_UnregisterCallResult_func)
-        SteamAPI_UnregisterCallResult_func = reinterpret_cast<Void_CCallbackBase_SteamAPICall_t_Func>(GetProcAddress(g_ValueModule, "SteamAPI_UnregisterCallResult"));
-
-    SteamAPI_UnregisterCallResult_func(pCallback, hAPICall);
+    ActiveFuncs().SteamAPI_UnregisterCallResult_func(pCallback, hAPICall);
 }
 
 S_API void SteamAPI_UseBreakpadCrashHandler(char const* pchVersion, char const* pchDate, char const* pchTime, bool bFullMemoryDumps, void* pvContext, PFNPreMinidumpCallback m_pfnPreMinidumpCallback)
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamAPI_UseBreakpadCrashHandler_func)
-        SteamAPI_UseBreakpadCrashHandler_func = reinterpret_cast<SteamAPI_UseBreakpadCrashHandler_Func>(GetProcAddress(g_ValueModule, "SteamAPI_UseBreakpadCrashHandler"));
-
-    SteamAPI_UseBreakpadCrashHandler_func(pchVersion, pchDate, pchTime, bFullMemoryDumps, pvContext, m_pfnPreMinidumpCallback);
+    ActiveFuncs().SteamAPI_UseBreakpadCrashHandler_func(pchVersion, pchDate, pchTime, bFullMemoryDumps, pvContext, m_pfnPreMinidumpCallback);
 }
 
 S_API void SteamAPI_SetBreakpadAppID(uint32 unAppID)
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamAPI_SetBreakpadAppID_func)
-        SteamAPI_SetBreakpadAppID_func = reinterpret_cast<SteamAPI_SetBreakpadAppID_Func>(GetProcAddress(g_ValueModule, "SteamAPI_SetBreakpadAppID"));
-
-    SteamAPI_SetBreakpadAppID_func(unAppID);
+    ActiveFuncs().SteamAPI_SetBreakpadAppID_func(unAppID);
 
 #ifndef _WINDOWS
     SetSigHandlers();
@@ -312,201 +411,93 @@ S_API void SteamAPI_SetBreakpadAppID(uint32 unAppID)
 
 S_API void SteamAPI_WriteMiniDump(uint32 uStructuredExceptionCode, void* pvExceptionInfo, uint32 uBuildID)
 {
-    if (!IsInitialized())
-        Initialize();
-
     if (g_ExceptionCallback != nullptr)
         g_ExceptionCallback(pvExceptionInfo);
 
-    if (!SteamAPI_WriteMiniDump_func)
-        SteamAPI_WriteMiniDump_func = reinterpret_cast<SteamAPI_WriteMiniDump_Func>(GetProcAddress(g_ValueModule, "SteamAPI_WriteMiniDump"));
-
-    SteamAPI_WriteMiniDump_func(uStructuredExceptionCode, pvExceptionInfo, uBuildID);
+    ActiveFuncs().SteamAPI_WriteMiniDump_func(uStructuredExceptionCode, pvExceptionInfo, uBuildID);
 }
 
 S_API void SteamAPI_SetMiniDumpComment(const char* pchMsg)
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamAPI_SetMiniDumpComment_func)
-        SteamAPI_SetMiniDumpComment_func = reinterpret_cast<SteamAPI_SetMiniDumpComment_Func>(GetProcAddress(g_ValueModule, "SteamAPI_SetMiniDumpComment"));
-
-    SteamAPI_SetMiniDumpComment_func(pchMsg);
+    ActiveFuncs().SteamAPI_SetMiniDumpComment_func(pchMsg);
 }
 
-S_API ISteamUser *SteamUser()
+S_API ISteamUser* SteamUser()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamUser_func)
-        SteamUser_func = reinterpret_cast<SteamUser_Func>(GetProcAddress(g_ValueModule, "SteamUser"));
-
-    return SteamUser_func();
+    return ActiveFuncs().SteamUser_func();
 }
 
-S_API ISteamFriends *SteamFriends()
+S_API ISteamFriends* SteamFriends()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamFriends_func)
-        SteamFriends_func = reinterpret_cast<SteamFriends_Func>(GetProcAddress(g_ValueModule, "SteamFriends"));
-
-    return SteamFriends_func();
+    return ActiveFuncs().SteamFriends_func();
 }
 
-S_API ISteamUtils *SteamUtils()
+S_API ISteamUtils* SteamUtils()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamUtils_func)
-        SteamUtils_func = reinterpret_cast<SteamUtils_Func>(GetProcAddress(g_ValueModule, "SteamUtils"));
-
-    return SteamUtils_func();
+    return ActiveFuncs().SteamUtils_func();
 }
 
-S_API ISteamMatchmaking *SteamMatchmaking()
+S_API ISteamMatchmaking* SteamMatchmaking()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamMatchmaking_func)
-        SteamMatchmaking_func = reinterpret_cast<SteamMatchmaking_Func>(GetProcAddress(g_ValueModule, "SteamMatchmaking"));
-
-    return SteamMatchmaking_func();
+    return ActiveFuncs().SteamMatchmaking_func();
 }
 
-S_API ISteamUserStats *SteamUserStats()
+S_API ISteamUserStats* SteamUserStats()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamUserStats_func)
-        SteamUserStats_func = reinterpret_cast<SteamUserStats_Func>(GetProcAddress(g_ValueModule, "SteamUserStats"));
-
-    return SteamUserStats_func();
+    return ActiveFuncs().SteamUserStats_func();
 }
 
-S_API ISteamApps *SteamApps()
+S_API ISteamApps* SteamApps()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamApps_func)
-        SteamApps_func = reinterpret_cast<SteamApps_Func>(GetProcAddress(g_ValueModule, "SteamApps"));
-
-    return SteamApps_func();
+    return ActiveFuncs().SteamApps_func();
 }
 
-S_API ISteamNetworking *SteamNetworking()
+S_API ISteamNetworking* SteamNetworking()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamNetworking_func)
-        SteamNetworking_func = reinterpret_cast<SteamNetworking_Func>(GetProcAddress(g_ValueModule, "SteamNetworking"));
-
-    return SteamNetworking_func();
+    return ActiveFuncs().SteamNetworking_func();
 }
 
-S_API ISteamMatchmakingServers *SteamMatchmakingServers()
+S_API ISteamMatchmakingServers* SteamMatchmakingServers()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamMatchmakingServers_func)
-        SteamMatchmakingServers_func = reinterpret_cast<SteamMatchmakingServers_Func>(GetProcAddress(g_ValueModule, "SteamMatchmakingServers"));
-
-    return SteamMatchmakingServers_func();
+    return ActiveFuncs().SteamMatchmakingServers_func();
 }
 
-S_API ISteamRemoteStorage *SteamRemoteStorage()
+S_API ISteamRemoteStorage* SteamRemoteStorage()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamRemoteStorage_func)
-        SteamRemoteStorage_func = reinterpret_cast<SteamRemoteStorage_Func>(GetProcAddress(g_ValueModule, "SteamRemoteStorage"));
-
-    return SteamRemoteStorage_func();
+    return ActiveFuncs().SteamRemoteStorage_func();
 }
 
-S_API ISteamScreenshots *SteamScreenshots()
+S_API ISteamScreenshots* SteamScreenshots()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamScreenshots_func)
-        SteamScreenshots_func = reinterpret_cast<SteamScreenshots_Func>(GetProcAddress(g_ValueModule, "SteamScreenshots"));
-
-    return SteamScreenshots_func();
+    return ActiveFuncs().SteamScreenshots_func();
 }
 
-S_API ISteamHTTP *SteamHTTP()
+S_API ISteamHTTP* SteamHTTP()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamHTTP_func)
-        SteamHTTP_func = reinterpret_cast<SteamHTTP_Func>(GetProcAddress(g_ValueModule, "SteamHTTP"));
-
-    return SteamHTTP_func();
+    return ActiveFuncs().SteamHTTP_func();
 }
 
-S_API ISteamUnifiedMessages *SteamUnifiedMessages()
+S_API ISteamUnifiedMessages* SteamUnifiedMessages()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamUnifiedMessages_func)
-        SteamUnifiedMessages_func = reinterpret_cast<SteamUnifiedMessages_Func>(GetProcAddress(g_ValueModule, "SteamUnifiedMessages"));
-
-    return SteamUnifiedMessages_func();
+    return ActiveFuncs().SteamUnifiedMessages_func();
 }
 
 S_API bool SteamGameServer_Init(uint32 unIP, uint16 usSteamPort, uint16 usGamePort, uint16 usQueryPort, EServerMode eServerMode, const char* pchVersionString)
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamGameServer_Init_func)
-        SteamGameServer_Init_func = reinterpret_cast<SteamGameServer_Init_Func>(GetProcAddress(g_ValueModule, "SteamGameServer_Init"));
-
-    return SteamGameServer_Init_func(unIP, usSteamPort, usGamePort, usQueryPort, eServerMode, pchVersionString);
+    return ActiveFuncs().SteamGameServer_Init_func(unIP, usSteamPort, usGamePort, usQueryPort, eServerMode, pchVersionString);
 }
 
 S_API void SteamGameServer_Shutdown()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamGameServer_Shutdown_func)
-        SteamGameServer_Shutdown_func = reinterpret_cast<Void_NoParams_Func>(GetProcAddress(g_ValueModule, "SteamGameServer_Shutdown"));
-
-    SteamGameServer_Shutdown_func();
+    ActiveFuncs().SteamGameServer_Shutdown_func();
 }
 
 S_API void SteamGameServer_RunCallbacks()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamGameServer_RunCallbacks_func)
-        SteamGameServer_RunCallbacks_func = reinterpret_cast<Void_NoParams_Func>(GetProcAddress(g_ValueModule, "SteamGameServer_RunCallbacks"));
-
-    SteamGameServer_RunCallbacks_func();
+    ActiveFuncs().SteamGameServer_RunCallbacks_func();
 }
 
 S_API ISteamGameServer* SteamGameServer()
 {
-    if (!IsInitialized())
-        Initialize();
-
-    if (!SteamGameServer_func)
-        SteamGameServer_func = reinterpret_cast<SteamGameServer_Func>(GetProcAddress(g_ValueModule, "SteamGameServer"));
-
-    return SteamGameServer_func();
+    return ActiveFuncs().SteamGameServer_func();
 }

@@ -177,6 +177,11 @@ else ()
     set(NEXTCLIENT_INSTALL_DIR "" CACHE PATH "NextClient install directory")
 endif ()
 
+# Directory with the built Goldberg emulator libraries (steam_api_gbe.dll / libsteam_api_gbe.so).
+# They are built outside CMake by tools/build-gbe.sh / tools/build-gbe.ps1, which default to
+# <source>/out/gbe.
+set(NEXTCLIENT_GBE_BINARY_DIR "${NEXTCLIENT_ROOT}/out/gbe" CACHE PATH "Goldberg emulator binary directory")
+
 # custom build target
 if (NOT NEXTCLIENT_BUILD_TESTS)
     add_custom_target(BUILD_ALL ALL)

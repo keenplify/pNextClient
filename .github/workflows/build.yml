@@ -12,6 +12,7 @@ jobs:
   build:
     name: Build (ninja, Release, x86)
     runs-on: windows-2022
+    needs: build-gbe
 
     env:
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg_bincache
@@ -61,6 +62,12 @@ jobs:
 
       - name: Test installer core
         run: python -m unittest discover -s installer/tests -t .
+
+      - name: Download Goldberg emulator
+        uses: actions/download-artifact@v4
+        with:
+          name: gbe-win-${{ github.sha }}
+          path: out/gbe
 
       - name: Build
         run: cmake --build --preset ninja-release --target BUILD_ALL --parallel
@@ -173,6 +180,17 @@ jobs:
       - name: Bootstrap vcpkg
         run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
 
+      - name: Cache Goldberg emulator dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            dep/gbe_fork/build/deps
+            dep/gbe_fork/third-party/build
+          key: gbe-linux-deps-${{ hashFiles('dep/gbe_fork/CHANGELOG.md') }}
+
+      - name: Build Goldberg emulator
+        run: ./tools/build-gbe.sh
+
       - name: Check GoldSrc ABI models
         run: python3 nextclient/goldsrc_abi/tools/library.py check
 
@@ -207,3 +225,37 @@ jobs:
 
       - name: Run tests
         run: ctest --test-dir build/linux-tests -C Release --output-on-failure
+
+  # The Goldberg emulator's build scripts target Visual Studio 2026, which the main build job's
+  # windows-2022 image does not have, so the emulator gets its own job and the main job downloads
+  # its DLL into out/gbe before the install step.
+  build-gbe:
+    name: Build Goldberg emulator (x86)
+    runs-on: windows-2025
+
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          lfs: true
+
+      - name: Cache Goldberg emulator dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            dep/gbe_fork/build/deps
+            dep/gbe_fork/third-party/build
+          key: gbe-win-deps-${{ hashFiles('dep/gbe_fork/CHANGELOG.md') }}
+
+      - name: Build emulator
+        shell: pwsh
+        run: ./tools/build-gbe.ps1
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gbe-win-${{ github.sha }}
+          path: out/gbe/steam_api_gbe.dll
+          if-no-files-found: error

@@ -26,7 +26,7 @@ UninstallDisplayIcon={app}\cstrike.exe
 
 [Messages]
 SelectDirLabel3=Setup downloads Counter-Strike 1.6 and the latest pNextClient into the following folder. About 1.2 GB of free space is needed. Do not choose a folder inside a Steam library.
-FinishedLabel=Setup has finished. Steam must be running when you start the game. The shortcut checks for a new pNextClient release each time and updates before the game starts.
+FinishedLabel=Setup has finished. Steam is not required to play: without it the bundled emulator starts the game, with it you keep your real identity and VAC-secured servers work. The shortcut checks for a new pNextClient release each time and updates before the game starts.
 
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"

@@ -1,5 +1,7 @@
 #!/bin/bash
-# Starts NextClient through the Steam runtime. Steam has to be running.
+# Starts NextClient through the Steam runtime. Steam does not have to be running: without it the
+# steam_api proxy falls back to the bundled Goldberg emulator (libsteam_api_gbe.so) and the game
+# starts anyway. With Steam running the player keeps their real identity, avatars and VAC tickets.
 # Arguments are passed to the game, e.g. ./nextclient.sh -windowed
 
 GAMEROOT=$(cd "${0%/*}" && echo "$PWD")
@@ -30,6 +32,12 @@ unset SteamAppId
 unset LOCPATH
 
 cd "$GAMEROOT" || exit 1
+
+# The stock libsteam_api.so beside this script is the original Steam library (libsteam_api_orig.so
+# for the proxy); with Steam not running the proxy switches to the Goldberg emulator.
+if ! pgrep -x steam >/dev/null 2>&1 && ! pgrep -f steamwebhelper >/dev/null 2>&1; then
+    echo "nextclient.sh: Steam is not running; the bundled emulator takes over." >&2
+fi
 
 # run.sh sets LD_LIBRARY_PATH itself, so ours is prepended inside it
 exec "$STEAM_RUNTIME_RUN" bash -c \

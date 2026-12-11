@@ -31,7 +31,8 @@ Read the applicable directory `AGENTS.md` files when changing or reviewing a sub
 | [`nextclient/client_mini`](nextclient/client_mini/AGENTS.md) | `cstrike/cl_dlls/client_mini.dll` | HUD, view, weapons, radar |
 | [`nextclient/gameui`](nextclient/gameui/AGENTS.md) | `cstrike/cl_dlls/GameUI.dll` (Windows), `cstrike/cl_dlls/gameui.so` (Linux) | VGUI menus; CEF-backed HTML UI on Windows |
 | `nextclient/filesystem_proxy` | `FileSystem_Proxy.dll` | filesystem interposer |
-| `nextclient/steam_api_proxy` | `steam_api.dll` | Steam API interposer |
+| `nextclient/steam_api_proxy` | `steam_api.dll` (Windows), `libsteam_api.so` (Linux) | Steam API interposer; falls back to the bundled Goldberg emulator (`steam_api_gbe.dll` / `libsteam_api_gbe.so`, built from `dep/gbe_fork`) when Steam is not running |
+| `dep/gbe_fork` | `steam_api_gbe.dll` / `libsteam_api_gbe.so` | Goldberg Steam emulator submodule (LGPLv3), built separately by `tools/build-gbe.sh` / `tools/build-gbe.ps1` |
 | [`nextclient/packages`](nextclient/packages/AGENTS.md) | static and interface libraries | shared code: `ncl_math`, `ncl_utils`, `ncl_gl`, `ncl_image`, `ncl_material`, `ncl_perf`, `ncl_studio`, `task_coro`, `data_*`, `hwid_collector`, `gameplay` |
 | [`nextclient/nitro_api`](nextclient/nitro_api/AGENTS.md) | `nitro_api2.dll` | engine address and hook layer |
 | [`nextclient/goldsrc_abi`](nextclient/goldsrc_abi/AGENTS.md) | headers only | clean-room declarations of the stock engine ABI, namespace `goldsrc` |
@@ -56,6 +57,9 @@ cmake --build --preset ninja-debug --target client_mini
 - Locate CMake in the current environment; if it is unavailable on PATH, use the installed executable's
   full path. For Ninja builds with MSVC, initialize the x86 compiler environment using the installed
   Visual Studio tools (`vcvarsall.bat x86` or an x86 developer shell).
+- Installation (`NEXTCLIENT_INSTALL_DIR`) requires the Goldberg emulator libraries in `out/gbe`.
+  Build them first with `tools/build-gbe.sh` (Linux) or `tools/build-gbe.ps1` (Windows, needs
+  Visual Studio 2026); the install step fails loudly when they are missing.
 - `engine_mini` and `gameui` collect sources with `file(GLOB_RECURSE ...)` and no `CONFIGURE_DEPENDS`. A new `.cpp` is absent from the build until the configure step runs again; referencing its symbols before then causes an unresolved symbol at link time. `client_mini` lists its sources instead, so a new file has to be added to `nextclient/client_mini/CMakeLists.txt`.
 
 ## Deploy

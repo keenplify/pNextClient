@@ -4,3 +4,6 @@
 [submodule "dep/ncl-hl1-source-sdk"]
 	path = dep/ncl-hl1-source-sdk
 	url = https://github.com/CS-NextClient/ncl-hl1-source-sdk
+[submodule "dep/gbe_fork"]
+	path = dep/gbe_fork
+	url = https://github.com/Detanup01/gbe_fork.git
