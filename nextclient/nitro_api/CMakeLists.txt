@@ -179,7 +179,10 @@ target_compile_definitions(nitro_api_export INTERFACE
 )
 
 add_executable(nitro-api-factory-probe EXCLUDE_FROM_ALL tests/ShippingFactoryProbe.cpp)
-target_include_directories(nitro-api-factory-probe PRIVATE include)
+target_include_directories(nitro-api-factory-probe PRIVATE
+        include
+        ${NEXTCLIENT_ROOT}/dep/ncl-hl1-source-sdk/public
+)
 target_link_libraries(nitro-api-factory-probe PRIVATE ${CMAKE_DL_LIBS})
 if (WIN32)
     target_compile_definitions(nitro-api-factory-probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

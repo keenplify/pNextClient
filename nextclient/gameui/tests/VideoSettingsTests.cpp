@@ -238,5 +238,26 @@ TEST(VideoSettingsTest, EscapedQuoteKeepsSwitchNameInsideArgument)
 
     command.RemoveParm("-windowed");
 
-    EXPECT_STREQ(command.GetCmdLine(), R"(cstrike.exe +name "Team \"Blue -windowed Squad\"" -w 800)");
+    const char expected[] = R"(cstrike.exe +name "Team \"Blue -windowed Squad\"" -w 800)";
+    EXPECT_STREQ(command.GetCmdLine(), expected);
+}
+
+TEST(VideoSettingsTest, FindsAndRemovesQuotedSwitchesWithoutMatchingPlayerNames)
+{
+    CCommandLine command;
+    command.CreateCmdLine(R"("D:\Game Folder\cstrike.exe" +name "Player -hijack" "-game" "cstrike" "-noupdate" "+connect" play-game.example:27017 "-windowed")");
+
+    EXPECT_FALSE(command.FindParameterValue("-hijack"));
+    EXPECT_EQ(command.FindParameterValue("+name"), "Player -hijack");
+    EXPECT_EQ(command.FindParameterValue("-game"), "cstrike");
+    EXPECT_EQ(command.FindParameterValue("-noupdate"), "");
+    EXPECT_EQ(command.FindParameterValue("+connect"), "play-game.example:27017");
+
+    command.RemoveParm("-game");
+    command.RemoveParm("+connect");
+    const char expected[] = R"("D:\Game Folder\cstrike.exe" +name "Player -hijack" "-noupdate" "-windowed")";
+    EXPECT_STREQ(command.GetCmdLine(), expected);
+
+    command.CreateCmdLine(R"(cstrike.exe "-hijack")");
+    EXPECT_TRUE(command.FindParameterValue("-hijack"));
 }
