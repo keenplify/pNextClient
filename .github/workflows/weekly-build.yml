@@ -1,39 +1,55 @@
 name: Weekly build
 
-# The fork builds on request; this keeps one build a week so main does not go unbuilt.
+# The fork builds on request. This keeps main built once a week and, after a failed build,
+# tries again when a new commit lands. It only decides; the Build workflow does the building.
 on:
   schedule:
-    # Mondays 01:00 UTC
-    - cron: '0 1 * * 1'
+    # daily 01:00 UTC; only Mondays build unconditionally
+    - cron: '0 1 * * *'
 
 permissions:
   contents: read
 
 jobs:
-  gate:
-    name: Check for an existing build
+  schedule:
+    name: Decide whether to build main
     runs-on: ubuntu-24.04
     permissions:
-      actions: read
-    outputs:
-      needed: ${{ steps.check.outputs.needed }}
+      actions: write
     steps:
-      # main may already have a green build from a requested run or an earlier week
-      - name: Look for a successful build of this commit
-        id: check
+      - name: Start a build if one is due
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          built=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" \
-            --jq '[.workflow_runs[] | select(.name == "Build" or .name == "Weekly build")] | length')
-          if [ "$built" -gt 0 ]; then
-            echo "needed=false" >> "$GITHUB_OUTPUT"
-            echo "$GITHUB_SHA already has a successful build; skipping." >> "$GITHUB_STEP_SUMMARY"
+          # builds of this commit, passing builds of it, unfinished builds, result of the last finished build
+          read -r on_commit passed running last < <(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?branch=main&per_page=50" --jq '
+              .workflow_runs as $runs
+              | ($runs | map(select(.head_sha == env.GITHUB_SHA))) as $mine
+              | [($mine | length),
+                 ($mine | map(select(.conclusion == "success")) | length),
+                 ($runs | map(select(.status != "completed")) | length),
+                 (($runs | map(select(.status == "completed")) | .[0].conclusion) // "none")]
+              | @tsv')
+
+          if [ "$passed" -gt 0 ]; then
+            reason="this commit already has a successful build"
+          elif [ "$running" -gt 0 ]; then
+            reason="a build of main is still running"
+          elif [ "$(date -u +%u)" = 1 ]; then
+            build=weekly
+          elif [ "$last" != success ] && [ "$last" != none ] && [ "$on_commit" -eq 0 ]; then
+            # the last build did not pass and main has moved since: probably the fix
+            build=retry
+          elif [ "$last" = success ] || [ "$last" = none ]; then
+            reason="no failed build to retry; the next one is on Monday"
           else
-            echo "needed=true" >> "$GITHUB_OUTPUT"
+            reason="the last build did not pass and there is no new commit to try"
           fi
 
-  build:
-    needs: gate
-    if: needs.gate.outputs.needed == 'true'
-    uses: ./.github/workflows/build.yml
+          if [ -n "${build:-}" ]; then
+            gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref main
+            echo "Started a $build build of $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No build: $reason." >> "$GITHUB_STEP_SUMMARY"
+          fi
