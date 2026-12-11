@@ -1,8 +1,7 @@
 name: Build
 
 on:
-  push:
-    branches: [ main ]
+  # no push trigger: the fork builds on request, see tools/ci/request-build.ps1
   workflow_dispatch:
   workflow_call:
 

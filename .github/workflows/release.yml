@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   build:
+    # tools/release/local-release.ps1 uploads its own files; the other jobs need this one and are skipped with it
+    if: ${{ !contains(github.event.release.body, '[local-release]') }}
     uses: ./.github/workflows/build.yml
 
   installer:
@@ -119,6 +121,23 @@ jobs:
           mv dist/linux/NextClient-linux.tar.gz "NextClient-$TAG-linux.tar.gz"
           cp dist/installer/* .
 
+      # The same file tools/release/local-release.ps1 writes: what a consumer needs to pin this exact release.
+      - name: Write release manifest
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          jq -n \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg tag "$TAG" \
+            --arg commit "$GITHUB_SHA" \
+            --arg archiveName "NextClient-$TAG.zip" \
+            --arg archiveSha256 "$(sha256sum "NextClient-$TAG.zip" | cut -d ' ' -f 1)" \
+            --argjson archiveSizeBytes "$(stat -c %s "NextClient-$TAG.zip")" \
+            --arg clientMiniSha256 "$(sha256sum dist/nextclient/cstrike/cl_dlls/client_mini.dll | cut -d ' ' -f 1)" \
+            '{schemaVersion: 1, repository: $repository, tag: $tag, commit: $commit, archiveName: $archiveName,
+              archiveSha256: $archiveSha256, archiveSizeBytes: $archiveSizeBytes, clientMiniSha256: $clientMiniSha256}' \
+            > "NextClient-$TAG.release.json"
+
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
@@ -129,6 +148,7 @@ jobs:
             NextClient-${{ github.event.release.tag_name }}-setup.exe
             NextClient-${{ github.event.release.tag_name }}-setup.sha256
             NextClient-${{ github.event.release.tag_name }}-setup.manifest.json
+            NextClient-${{ github.event.release.tag_name }}.release.json
 
       - name: Upload assets to release
         env:
@@ -137,4 +157,5 @@ jobs:
         run: >-
           gh release upload "$TAG" "NextClient-$TAG.zip" "NextClient-$TAG-pdb.zip" "NextClient-$TAG-linux.tar.gz"
           "NextClient-$TAG-setup.exe" "NextClient-$TAG-setup.sha256" "NextClient-$TAG-setup.manifest.json"
+          "NextClient-$TAG.release.json"
           --clobber --repo "$GITHUB_REPOSITORY"

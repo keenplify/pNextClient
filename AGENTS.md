@@ -2,6 +2,19 @@
 
 A modification of the Counter-Strike 1.6 client. It ships replacement libraries alongside the stock game and patches Valve's engine (`hw.dll` on Windows, `hw.so` on Linux) at run time rather than replacing it. A Steam copy of the game is required.
 
+## Fork workflow
+
+This repository is `keenplify/pNextClient`, a fork of `CS-NextClient/NextClient` (the `upstream` remote). Two kinds of change live here, and they go to different places.
+
+- **Fork-only changes go on `main`.** Anything that exists to run this fork belongs directly on `main`: CI and release workflows, release and update tooling, fork documentation and these instructions. Do not offer these to upstream.
+- **Features go on their own branch.** Start each player-facing feature or fix from `main` on a branch of its own, one feature per branch, so that it can be proposed to `CS-NextClient/NextClient` as a pull request. Keep fork-only changes out of that branch, and keep it free of anything specific to 1.6 Competitive unless the feature is that integration. Merge the branch into `main` when the fork should ship it; leave the branch in place while an upstream pull request is possible.
+
+Before starting any work here, bring in upstream: fetch the `upstream` remote and merge `upstream/main` into `main`. If the merge conflicts, reconcile it before doing anything else, keeping both the upstream change and the fork's behavior; do not resolve a conflict by dropping either side without saying so. Start new feature branches from the updated `main`, and merge the updated `main` into a feature branch that is still in progress.
+
+Pushing does not build. Builds run only when the owner asks for one: start the Build workflow with `tools/ci/request-build.ps1` (optionally `-Ref <branch>`), or build locally. Do not add push or pull request triggers to the Build workflow, and do not start a build on your own initiative.
+
+Releases are cut locally to keep GitHub Actions idle: `tools/release/local-release.ps1 -Tag <tag>` builds the Windows archive from a clean `main` that matches `origin/main`, and `-Publish` uploads it as a GitHub release whose notes carry `[local-release]`, which the Release workflow skips. It also writes `NextClient-<tag>.release.json` (tag, commit, archive hash, `client_mini.dll` hash); the 1.6 Competitive helper pins that file so the launcher installs exactly the fork release its bridge was built against. Publish a release only when the owner asks.
+
 ## Directory instructions
 
 Read the applicable directory `AGENTS.md` files when changing or reviewing a subsystem, including when Codex starts in the repository root. Start with the module rules below and follow the links for the code involved.
