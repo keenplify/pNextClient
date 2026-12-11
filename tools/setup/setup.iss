@@ -2,7 +2,7 @@
 ; It carries only NextClientPlay.exe, which downloads the game files and the latest release into
 ; the chosen folder, and later keeps that folder up to date each time the game is started.
 
-#define AppName "Counter-Strike 1.6 NextClient"
+#define AppName "Counter-Strike 1.6 pNextClient"
 #define Program "NextClientPlay.exe"
 
 [Setup]
@@ -17,7 +17,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ExtraDiskSpaceRequired=1300000000
 OutputDir=output
-OutputBaseFilename=CounterStrike-NextClient-Setup
+OutputBaseFilename=CounterStrike-pNextClient-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -25,8 +25,8 @@ UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\cstrike.exe
 
 [Messages]
-SelectDirLabel3=Setup downloads Counter-Strike 1.6 and the latest NextClient into the following folder. About 1.2 GB of free space is needed. Do not choose a folder inside a Steam library.
-FinishedLabel=Setup has finished. Steam must be running when you start the game. The shortcut checks for a new NextClient release each time and updates before the game starts.
+SelectDirLabel3=Setup downloads Counter-Strike 1.6 and the latest pNextClient into the following folder. About 1.2 GB of free space is needed. Do not choose a folder inside a Steam library.
+FinishedLabel=Setup has finished. Steam must be running when you start the game. The shortcut checks for a new pNextClient release each time and updates before the game starts.
 
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"
@@ -76,7 +76,7 @@ begin
   Folder := RemoveBackslashUnlessRoot(WizardDirValue);
   if Pos('\steamapps\', Lowercase(Folder) + '\') > 0 then
   begin
-    MsgBox('Choose a folder outside your Steam library. NextClient must not be installed into Steam''s own game folder.', mbError, MB_OK);
+    MsgBox('Choose a folder outside your Steam library. pNextClient must not be installed into Steam''s own game folder.', mbError, MB_OK);
     Result := False;
   end
   else if DirExists(Folder) and not FolderIsEmpty(Folder) and
@@ -115,7 +115,7 @@ begin
   Result := '';
   DownloadError := '';
   ExtractTemporaryFile('{#Program}');
-  DownloadPage := CreateOutputProgressPage('Downloading', 'Setup is downloading Counter-Strike and NextClient. This can take several minutes.');
+  DownloadPage := CreateOutputProgressPage('Downloading', 'Setup is downloading Counter-Strike and pNextClient. This can take several minutes.');
   DownloadPage.Show;
   try
     if not ExecAndLogOutput(ExpandConstant('{tmp}\{#Program}'),

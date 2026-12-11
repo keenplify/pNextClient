@@ -286,12 +286,12 @@ fn install(root: &Path) -> Outcome<()> {
         })?;
         let _ = fs::remove_file(&archive);
     }
-    report(90, "Checking the latest NextClient release...");
+    report(90, "Checking the latest pNextClient release...");
     let release = latest_release(15)?;
     if installed_tag(root).as_deref() != Some(&release.tag) {
         let size = release.archive_size;
         install_release(root, &release, &mut |done| {
-            report(90 + done * 9 / size, &format!("Downloading NextClient {}...", release.tag))
+            report(90 + done * 9 / size, &format!("Downloading pNextClient {}...", release.tag))
         })?;
     }
     let _ = fs::remove_dir_all(root.join(DOWNLOADS));
@@ -324,7 +324,7 @@ fn update(root: &Path) -> Outcome<()> {
     // A running game keeps its files open; replacing them under it would break that session.
     OpenOptions::new().write(true).open(root.join("cstrike.exe"))?;
     unsafe { AllocConsole() };
-    println!("Updating NextClient to {}. The game starts when this is done.", release.tag);
+    println!("Updating pNextClient to {}. The game starts when this is done.", release.tag);
     let size = release.archive_size;
     let mut shown = u64::MAX;
     install_release(root, &release, &mut |done| {
