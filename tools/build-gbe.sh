@@ -19,6 +19,11 @@ chmod +x "$PREMAKE"
 
 cd "$GBE"
 
+# Protobuf's compiler is memory-hungry: too many parallel jobs get the build OOM-killed, and on
+# systemd-oomd machines that can take the desktop session with it. Keep the job count low and
+# let GBE_BUILD_JOBS raise it on machines with memory to spare.
+JOBS="${GBE_BUILD_JOBS:-2}"
+
 # The emulator's own build scripts select all dependency extensions by default, including the
 # experimental in-game overlay, which needs XCB development headers this build does not provide.
 # The regular API only needs these eight. The 64-bit variants are built for the host tools
@@ -27,11 +32,8 @@ cd "$GBE"
     --ext-opus --ext-portaudio --ext-sdl \
     --build-ssq --build-zlib --build-curl --build-protobuf --build-mbedtls \
     --build-opus --build-portaudio --build-sdl \
-    --64-build --32-build --verbose --os=linux gmake
+    --64-build --32-build --verbose --j="$JOBS" --os=linux gmake
 "$PREMAKE" --genproto --os=linux gmake
-# Protobuf's compiler is memory-hungry: parallel jobs get the build OOM-killed (and on
-# systemd-oomd machines take the desktop session with it). One job plus ccache is slow but safe.
-JOBS="${GBE_BUILD_JOBS:-1}"
 make -C build/project/gmake/linux config=release_x86 api_regular -j"$JOBS"
 
 cd "$REPO_ROOT"
