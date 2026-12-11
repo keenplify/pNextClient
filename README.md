@@ -19,6 +19,10 @@ NextClient extends Counter-Strike 1.6 for players and developers of server modif
 
 To work on the client source, follow the [build and IDE setup guide](docs/building.md).
 
+### Publishing a client based on NextClient
+
+If you publish a build of your client based on NextClient, use a distinct name for your client. You may describe it as a client based on NextClient.
+
 ## Main features
 
  - Windows and Linux support (x86)
@@ -190,6 +194,10 @@ chmod +x nextclient.sh cstrike.exe
 `nextclient.sh` runs the native Linux client through the Steam Runtime. It finds the runtime in regular and Snap Steam installations. Arguments are passed to the game, for example `./nextclient.sh -windowed`.
 
 **Use a separate game copy outside the Steam folder. Installing NextClient in Steam's managed game folder risks a VAC ban.**
+
+## Connect to a server by link
+
+You can connect to a server using a link in the form `nextclient://connect/address:port`.
 
 ## Changing the master server
 
