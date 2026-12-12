@@ -9,6 +9,7 @@ add_executable(${TARGET_NAME}
         CatalogTests.cpp
         MessagesTests.cpp
         QueueSessionTests.cpp
+        SocialTests.cpp
 )
 
 target_link_libraries(${TARGET_NAME} PRIVATE

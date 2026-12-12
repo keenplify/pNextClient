@@ -1,6 +1,8 @@
 #include "CompetitiveClient.h"
 
 #include <algorithm>
+#include <string_view>
+#include <utility>
 
 #include <GameUi.h>
 #include <competitive16/auth.h>
@@ -28,6 +30,22 @@ namespace competitive16
         constexpr int kImageMaxSide = 480;
         constexpr size_t kMaxImages = 64;
         constexpr size_t kMaxNoticeLength = 160;
+
+        // Presence is not always announced, so the friends are also asked for now and then.
+        constexpr std::chrono::seconds kFriendsRefreshInterval{60};
+        constexpr size_t kMaxQueuedActions = 8;
+
+        // The rail's line for a refused friends or party request.
+        constexpr std::pair<std::string_view, const char*> kRailErrors[] = {
+            {"PLAYER_NOT_FOUND", "Competitive16_RailErrorNotFound"},
+            {"CANNOT_INVITE_SELF", "Competitive16_RailErrorSelf"},
+            {"CANNOT_ADD_SELF", "Competitive16_RailErrorSelf"},
+            {"PARTY_FULL", "Competitive16_RailErrorPartyFull"},
+            {"PLAYER_ALREADY_IN_PARTY", "Competitive16_RailErrorInParty"},
+            {"INVITATION_ALREADY_PENDING", "Competitive16_RailErrorPending"},
+            {"INVITATION_NOT_FOUND", "Competitive16_RailErrorGone"},
+            {"PARTY_IN_MATCH", "Competitive16_RailErrorInMatch"},
+        };
 
         std::wstring Progress(const char* token, int have, int need)
         {
@@ -638,6 +656,16 @@ namespace competitive16
         socket_opening_ = false;
         profile_ = Profile{};
         profile_loaded_ = false;
+        friends_ = FriendList{};
+        party_ = Party{};
+        invitations_.clear();
+        found_players_.clear();
+        search_.clear();
+        search_loaded_ = true;
+        actions_.clear();
+        rail_notice_.clear();
+        RefreshRail();
+        rail_revision_++;
         catalog_loaded_ = false;
         modes_.clear();
         catalog_revision_++;
@@ -703,6 +731,9 @@ namespace competitive16
             if (ok && DecodeProfile(result.body, profile_))
             {
                 profile_loaded_ = true;
+
+                // The rail shows this account's own rank.
+                rail_revision_++;
             }
             else
             {
@@ -726,6 +757,270 @@ namespace competitive16
         {
             HandleMatchServerResult(result);
         }
+        else
+        {
+            HandleRailResult(request, ok, result);
+        }
+    }
+
+    void CompetitiveClient::HandleRailResult(Request request, bool ok, const HttpResult& result)
+    {
+        Clock::time_point retry = Clock::now() + kRetryDelay;
+
+        if (request == Request::Friends)
+        {
+            // A change announced before the next look asks sooner.
+            next_friends_ = ok && DecodeFriendList(result.body, friends_) ? Clock::now() + kFriendsRefreshInterval : retry;
+        }
+        else if (request == Request::Party)
+        {
+            party_loaded_ = ok && DecodeParty(result.body, party_);
+            next_party_ = retry;
+        }
+        else if (request == Request::Invitations)
+        {
+            invitations_loaded_ = ok && DecodePartyInvitations(result.body, invitations_);
+            next_invitations_ = retry;
+        }
+        else if (request == Request::Search)
+        {
+            search_loaded_ = true;
+
+            if (!ok || !DecodeFoundPlayers(result.body, found_players_))
+            {
+                found_players_.clear();
+                rail_notice_ = Text("Competitive16_RailErrorServer");
+            }
+        }
+        else if (request == Request::RailAction)
+        {
+            if (ok)
+            {
+                rail_notice_ = action_done_token_ != nullptr ? Text(action_done_token_) : L"";
+            }
+            else
+            {
+                std::string code = result.completed ? DecodeErrorCode(result.body) : std::string();
+                const auto* known = std::find_if(std::begin(kRailErrors), std::end(kRailErrors),
+                    [&code](const auto& entry) { return entry.first == code; });
+
+                rail_notice_ = Text(known != std::end(kRailErrors) ? known->second : "Competitive16_RailErrorServer");
+            }
+
+            RefreshRail();
+        }
+
+        rail_revision_++;
+    }
+
+    void CompetitiveClient::RefreshRail()
+    {
+        Clock::time_point now = Clock::now();
+
+        party_loaded_ = false;
+        invitations_loaded_ = false;
+        next_friends_ = now;
+        next_party_ = now;
+        next_invitations_ = now;
+
+        // The results carry each player's relationship, which the action may have changed.
+        search_loaded_ = search_.empty();
+    }
+
+    void CompetitiveClient::SetRailNotice(const char* token)
+    {
+        rail_notice_ = Text(token);
+        rail_revision_++;
+    }
+
+    void CompetitiveClient::QueueAction(const char* method, std::string path, std::string body, const char* done_token)
+    {
+        if (path.empty() || account() != Account::Online)
+        {
+            return;
+        }
+
+        if (actions_.size() >= kMaxQueuedActions)
+        {
+            SetRailNotice("Competitive16_RailErrorBusy");
+
+            return;
+        }
+
+        actions_.push_back(RailAction{method, std::move(path), std::move(body), done_token});
+    }
+
+    bool CompetitiveClient::SendRailRequest(Clock::time_point now)
+    {
+        if (!actions_.empty())
+        {
+            RailAction action = std::move(actions_.front());
+
+            actions_.pop_front();
+
+            if (connection_.Send(HttpRequest{action.method, action.path, action.body, token_}))
+            {
+                action_done_token_ = action.done_token;
+                request_ = Request::RailAction;
+            }
+
+            return true;
+        }
+
+        struct Refresh
+        {
+            bool due;
+            const char* path;
+            Request request;
+        };
+
+        const Refresh refreshes[] = {
+            {!party_loaded_ && now >= next_party_, kPartyPath, Request::Party},
+            {!invitations_loaded_ && now >= next_invitations_, kPartyInvitationsPath, Request::Invitations},
+            {now >= next_friends_, kFriendsPath, Request::Friends},
+        };
+
+        for (const Refresh& refresh : refreshes)
+        {
+            if (refresh.due)
+            {
+                if (connection_.Send(HttpRequest{"GET", refresh.path, {}, token_}))
+                {
+                    request_ = refresh.request;
+                }
+
+                return true;
+            }
+        }
+
+        if (!search_loaded_)
+        {
+            std::string path = FriendSearchPath(search_);
+
+            if (path.empty())
+            {
+                search_loaded_ = true;
+            }
+            else if (connection_.Send(HttpRequest{"GET", path, {}, token_}))
+            {
+                request_ = Request::Search;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    const std::string& CompetitiveClient::player_id() const
+    {
+        return session_.player().player_id;
+    }
+
+    const FriendList& CompetitiveClient::friends() const
+    {
+        return friends_;
+    }
+
+    const Party& CompetitiveClient::party() const
+    {
+        return party_;
+    }
+
+    const std::vector<PartyInvitation>& CompetitiveClient::invitations() const
+    {
+        return invitations_;
+    }
+
+    int CompetitiveClient::rail_revision() const
+    {
+        return rail_revision_;
+    }
+
+    const std::wstring& CompetitiveClient::rail_notice() const
+    {
+        return rail_notice_;
+    }
+
+    bool CompetitiveClient::is_searching() const
+    {
+        return !search_.empty();
+    }
+
+    const std::vector<FoundPlayer>& CompetitiveClient::found_players() const
+    {
+        return found_players_;
+    }
+
+    void CompetitiveClient::SearchPlayers(const std::string& name)
+    {
+        if (FriendSearchPath(name).empty())
+        {
+            SetRailNotice("Competitive16_RailErrorSearch");
+
+            return;
+        }
+
+        search_ = name;
+        search_loaded_ = false;
+        found_players_.clear();
+        rail_notice_.clear();
+        rail_revision_++;
+    }
+
+    void CompetitiveClient::ClearSearch()
+    {
+        search_.clear();
+        search_loaded_ = true;
+        found_players_.clear();
+        rail_notice_.clear();
+        rail_revision_++;
+    }
+
+    void CompetitiveClient::InviteToParty(const std::string& username)
+    {
+        if (!IsValidUsername(username))
+        {
+            return;
+        }
+
+        QueueAction("POST", kPartyInvitationsPath, EncodePartyInvite(username), "Competitive16_RailInvited");
+    }
+
+    void CompetitiveClient::AnswerPartyInvitation(const std::string& invitation_id, bool accept)
+    {
+        QueueAction("POST", PartyInvitationPath(invitation_id, accept), {}, nullptr);
+    }
+
+    void CompetitiveClient::LeaveParty()
+    {
+        QueueAction("POST", kPartyLeavePath, {}, nullptr);
+    }
+
+    void CompetitiveClient::RequestFriend(const std::string& player_id)
+    {
+        // The path check doubles as the id check for the body.
+        if (!FriendPath(player_id).empty())
+        {
+            QueueAction("POST", kFriendRequestsPath, EncodeFriendRequest(player_id), "Competitive16_RailRequested");
+        }
+    }
+
+    void CompetitiveClient::AnswerFriendRequest(const std::string& request_id, bool accept)
+    {
+        if (accept)
+        {
+            QueueAction("POST", FriendRequestAcceptPath(request_id), {}, nullptr);
+        }
+        else
+        {
+            QueueAction("DELETE", FriendRequestPath(request_id), {}, nullptr);
+        }
+    }
+
+    void CompetitiveClient::RemoveFriend(const std::string& player_id)
+    {
+        QueueAction("DELETE", FriendPath(player_id), {}, nullptr);
     }
 
     void CompetitiveClient::HandleSignInResult(const HttpResult& result)
@@ -786,6 +1081,9 @@ namespace competitive16
                 socket_open_ = true;
                 socket_opening_ = false;
                 next_ping_ = Clock::now() + kPingInterval;
+
+                // The party may have changed while the socket was away.
+                RefreshRail();
             }
             else if (event.kind == SocketEvent::Kind::Closed)
             {
@@ -798,7 +1096,35 @@ namespace competitive16
             {
                 ServerMessage message;
 
-                if (DecodeServerMessage(event.text, message))
+                if (!DecodeServerMessage(event.text, message))
+                {
+                    continue;
+                }
+
+                if (const PresencePing* ping = std::get_if<PresencePing>(&message))
+                {
+                    connection_.SendText(EncodePresencePong(ping->nonce));
+                }
+                else if (const SocialChanged* changed = std::get_if<SocialChanged>(&message))
+                {
+                    Clock::time_point now = Clock::now();
+
+                    if (changed->what == SocialChanged::What::Friends)
+                    {
+                        next_friends_ = now;
+                    }
+                    else if (changed->what == SocialChanged::What::Party)
+                    {
+                        party_loaded_ = false;
+                        next_party_ = now;
+                    }
+                    else
+                    {
+                        invitations_loaded_ = false;
+                        next_invitations_ = now;
+                    }
+                }
+                else
                 {
                     session_.Handle(message);
                 }
@@ -855,6 +1181,11 @@ namespace competitive16
                 request_ = Request::Profile;
             }
 
+            return;
+        }
+
+        if (SendRailRequest(now))
+        {
             return;
         }
 

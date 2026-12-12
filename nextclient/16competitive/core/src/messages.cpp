@@ -17,6 +17,7 @@ namespace competitive16
     {
         // The recursive JSON parser takes stack for every nesting level. The deepest message the tab
         // reads nests four levels (teams, a team, a player); the rest is room for later revisions.
+        constexpr size_t kMaxNonceLength = 64;
         constexpr size_t kMaxJsonNestingDepth = 16;
 
         // The backend names this client kind for modes that need no launcher-installed module.
@@ -386,6 +387,16 @@ namespace competitive16
         return R"({"type":"ping"})";
     }
 
+    std::string EncodePresencePong(std::string_view nonce)
+    {
+        tao::json::value message = tao::json::empty_object;
+
+        message.try_emplace("type", "party_presence_pong");
+        message.try_emplace("nonce", std::string(nonce));
+
+        return tao::json::to_string(message);
+    }
+
     bool DecodeServerMessage(std::string_view text, ServerMessage& out)
     {
         tao::json::events::limit_nesting_depth<tao::json::events::to_value, kMaxJsonNestingDepth> parsed;
@@ -489,6 +500,42 @@ namespace competitive16
         if (type == "error")
         {
             return DecodeServerError(root, out);
+        }
+
+        if (type == "friends_updated" || type == "friend_request_received")
+        {
+            out = SocialChanged{SocialChanged::What::Friends};
+
+            return true;
+        }
+
+        if (type == "party_updated" || type == "party_disbanded")
+        {
+            out = SocialChanged{SocialChanged::What::Party};
+
+            return true;
+        }
+
+        if (type == "party_invitation_received")
+        {
+            out = SocialChanged{SocialChanged::What::Invitations};
+
+            return true;
+        }
+
+        if (type == "party_presence_ping")
+        {
+            PresencePing ping;
+
+            // The nonce goes back as it came; anything but a short one is not the backend's.
+            if (!ReadString(root, "nonce", ping.nonce) || ping.nonce.empty() || ping.nonce.size() > kMaxNonceLength)
+            {
+                return false;
+            }
+
+            out = std::move(ping);
+
+            return true;
         }
 
         out = Ignored{};

@@ -10,6 +10,7 @@ add_library(${PROJECT_NAME} STATIC
         src/catalog.cpp
         src/messages.cpp
         src/QueueSession.cpp
+        src/social.cpp
 )
 add_library(competitive16::core ALIAS ${PROJECT_NAME})
 

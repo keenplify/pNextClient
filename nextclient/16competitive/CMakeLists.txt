@@ -23,6 +23,7 @@ if (WIN32)
     target_sources(gameui PRIVATE
             ui/previews/previews.rc
             ui/src/CompetitiveClient.cpp
+            ui/src/FriendsRail.cpp
             ui/src/MapTile.cpp
             ui/src/launcher_app.cpp
             ui/src/local_previews.cpp

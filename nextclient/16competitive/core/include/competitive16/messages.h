@@ -128,6 +128,25 @@ namespace competitive16
     {
     };
 
+    // The friends list, the party or the party invitations changed; the rail asks for them again.
+    struct SocialChanged
+    {
+        enum class What
+        {
+            Friends,
+            Party,
+            Invitations,
+        };
+
+        What what{};
+    };
+
+    // The backend checks that a party member is still there; unanswered, the member is dropped.
+    struct PresencePing
+    {
+        std::string nonce;
+    };
+
     using ServerMessage = std::variant<
         Ignored,
         Connected,
@@ -144,13 +163,16 @@ namespace competitive16
         MatchFinished,
         ServerRestarting,
         ServerError,
-        Pong>;
+        Pong,
+        SocialChanged,
+        PresencePing>;
 
     std::string EncodeAuthenticate(std::string_view token);
     std::string EncodeJoinQueue(const JoinQueueRequest& request);
     std::string EncodeLeaveQueue();
     std::string EncodeReadyResponse(std::string_view match_id, bool accepted);
     std::string EncodePing();
+    std::string EncodePresencePong(std::string_view nonce);
 
     // False for text that is not a message of the contract: malformed JSON, no type, or a known
     // type with a missing or unusable field. An unknown type decodes as Ignored.

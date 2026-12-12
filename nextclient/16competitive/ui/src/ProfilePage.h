@@ -17,6 +17,7 @@ namespace vgui2
 
 namespace competitive16
 {
+    class FriendsRail;
     class MatchFoundDialog;
     class ModePage;
 
@@ -36,6 +37,9 @@ namespace competitive16
         CompetitiveClient client_;
         vgui2::PropertySheet* tabs_{};
         MatchFoundDialog* match_found_{};
+
+        // Made once the browser has been given to the menu, which the rail lives on.
+        FriendsRail* rail_{};
 
         // Every mode tab ever made; the first shown_modes_ of them are in the sheet. The rest are
         // kept for the next sign-in instead of deleted, since the browser may still point at one.

@@ -34,4 +34,9 @@ namespace competitive16
 
         return DecodeImage(std::string_view(data, SizeofResource(module, resource)), max_side, out);
     }
+
+    bool LoadRankSheet(int max_side, Image& out)
+    {
+        return LoadLocalPreview("competitive16_ranks", max_side, out);
+    }
 } // namespace competitive16

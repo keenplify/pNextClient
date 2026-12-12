@@ -312,6 +312,14 @@ namespace competitive16
         notice_ = message;
     }
 
+    void QueueSession::On(const SocialChanged&)
+    {
+    }
+
+    void QueueSession::On(const PresencePing&)
+    {
+    }
+
     void QueueSession::On(const Pong&)
     {
     }

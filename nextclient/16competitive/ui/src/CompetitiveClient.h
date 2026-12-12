@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <deque>
 #include <map>
 #include <string>
 #include <vector>
@@ -8,6 +9,7 @@
 #include <competitive16/BackendConnection.h>
 #include <competitive16/QueueSession.h>
 #include <competitive16/catalog.h>
+#include <competitive16/social.h>
 
 namespace competitive16
 {
@@ -54,6 +56,22 @@ namespace competitive16
             Regions,
             MatchServer,
             Image,
+            Friends,
+            Party,
+            Invitations,
+            Search,
+            RailAction,
+        };
+
+        // A friends or party request the player asked for, sent when the connection is free.
+        struct RailAction
+        {
+            const char* method{};
+            std::string path;
+            std::string body;
+
+            // The rail's line once the backend has taken it; null for none.
+            const char* done_token{};
         };
 
         BackendConnection connection_;
@@ -86,6 +104,29 @@ namespace competitive16
         int regions_revision_{};
         Clock::time_point next_regions_{};
         size_t region_row_{};
+
+        FriendList friends_;
+        Clock::time_point next_friends_{};
+
+        Party party_;
+        bool party_loaded_{};
+        Clock::time_point next_party_{};
+
+        std::vector<PartyInvitation> invitations_;
+        bool invitations_loaded_{};
+        Clock::time_point next_invitations_{};
+
+        // The name searched for and its results; the results show while the name is not empty.
+        std::string search_;
+        bool search_loaded_{};
+        std::vector<FoundPlayer> found_players_;
+
+        std::deque<RailAction> actions_;
+        const char* action_done_token_{};
+
+        // Changes whenever anything the rail shows does.
+        int rail_revision_{};
+        std::wstring rail_notice_;
 
         // Map pictures by path; an empty picture marks one that could not be loaded.
         std::map<std::string, Image> images_;
@@ -173,6 +214,28 @@ namespace competitive16
         size_t region_row() const;
         void set_region_row(size_t row);
 
+        // The friends, the party and what is waiting for an answer. The revision changes whenever
+        // any of them or the rail's line does.
+        const std::string& player_id() const;
+        const FriendList& friends() const;
+        const Party& party() const;
+        const std::vector<PartyInvitation>& invitations() const;
+        int rail_revision() const;
+        const std::wstring& rail_notice() const;
+
+        // The players found by name, shown instead of the friends while a search is open.
+        bool is_searching() const;
+        const std::vector<FoundPlayer>& found_players() const;
+        void SearchPlayers(const std::string& name);
+        void ClearSearch();
+
+        void InviteToParty(const std::string& username);
+        void AnswerPartyInvitation(const std::string& invitation_id, bool accept);
+        void LeaveParty();
+        void RequestFriend(const std::string& player_id);
+        void AnswerFriendRequest(const std::string& request_id, bool accept);
+        void RemoveFriend(const std::string& player_id);
+
         // The text of the status line.
         const std::wstring& status() const;
         void SetNotice(const char* token);
@@ -190,6 +253,11 @@ namespace competitive16
         void HandleSocialResult(Request request, const HttpResult& result);
         void PollSocial(Clock::time_point now);
         void HandleMatchServerResult(const HttpResult& result);
+        void HandleRailResult(Request request, bool ok, const HttpResult& result);
+        void QueueAction(const char* method, std::string path, std::string body, const char* done_token);
+        void RefreshRail();
+        void SetRailNotice(const char* token);
+        bool SendRailRequest(Clock::time_point now);
         void HandleSocketEvents();
         void SendPendingRequests(Clock::time_point now);
         std::string NextImagePath() const;

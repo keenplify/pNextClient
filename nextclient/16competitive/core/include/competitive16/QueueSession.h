@@ -94,6 +94,10 @@ namespace competitive16
         void On(const ServerError& message);
         void On(const Pong& message);
 
+        // The rail's messages; the queue has no use for them.
+        void On(const SocialChanged& message);
+        void On(const PresencePing& message);
+
         bool IsSignedIn() const;
         bool IsCurrentMatch(std::string_view match_id) const;
         void ClearMatch();

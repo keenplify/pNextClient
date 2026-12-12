@@ -31,3 +31,7 @@ The tab's texts are tables in `ui/src/strings.cpp`, registered with VGUI's local
 ## Verification
 
 `competitive16-core-tests` covers the messages and the state machine and needs no game.
+
+## Friends and party rail
+
+`FriendsRail` is a strip on the right edge of the menu, shown on the main menu and the in-game menu while an account is signed in. The profile tab creates it on the browser's parent once the browser has been given to the menu, so it needs no hook of its own in upstream's files. It shows the party (always, alone included), party invitations, friend requests, friends by presence with their rank, and a search by name; chat is left to the desktop app. The rank pictures are one sheet (`ui/previews/ranks.png`) rendered from the launcher's `ProfileRankInsignia`. The backend drops a party member who does not answer `party_presence_ping`, so the client answers it whether or not the rail is shown. Friends and party requests go through the client's one-at-a-time connection as queued actions.

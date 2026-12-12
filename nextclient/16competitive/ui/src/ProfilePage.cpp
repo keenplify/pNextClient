@@ -17,6 +17,7 @@
 #include <vgui_controls/PropertySheet.h>
 #include <vgui_controls/TextEntry.h>
 
+#include "FriendsRail.h"
 #include "MatchFoundDialog.h"
 #include "ModePage.h"
 #include "strings.h"
@@ -406,6 +407,24 @@ namespace competitive16
 
         // The browser opens on this tab each time it is shown.
         vgui2::Panel* browser = tabs_->GetParent();
+        vgui2::Panel* menu = browser != nullptr ? browser->GetParent() : nullptr;
+
+        // The browser is made before it is given to the menu, so what lives on the menu waits for it.
+        if (menu != nullptr)
+        {
+            if (rail_ == nullptr)
+            {
+                rail_ = new FriendsRail(menu, client_);
+            }
+
+            if (match_found_->GetParent() != menu)
+            {
+                match_found_->SetParent(menu);
+            }
+
+            rail_->Update();
+        }
+
         bool visible = browser != nullptr && browser->IsVisible();
 
         if (visible && !browser_visible_)
