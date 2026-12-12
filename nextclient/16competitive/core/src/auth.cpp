@@ -121,7 +121,8 @@ namespace competitive16
         tao::json::value body = tao::json::empty_object;
 
         body.try_emplace("provider", std::string(provider));
-        body.try_emplace("client", "web");
+        // The backend's page for this client stays put instead of leading to the web app.
+        body.try_emplace("client", "game");
 
         return tao::json::to_string(body);
     }

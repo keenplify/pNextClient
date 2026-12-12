@@ -68,7 +68,7 @@ TEST(Competitive16Auth, ReadsAStartedSocialSignIn)
     EXPECT_TRUE(start.ok);
     EXPECT_EQ(start.authorization_url, "https://steamcommunity.com/openid/login?x=1&y=%2F");
     EXPECT_EQ(start.poll_token, token);
-    EXPECT_EQ(EncodeSocialStart("steam"), R"({"client":"web","provider":"steam"})");
+    EXPECT_EQ(EncodeSocialStart("steam"), R"({"client":"game","provider":"steam"})");
 }
 
 TEST(Competitive16Auth, RefusesAnAddressThatIsNotAPlainHttpsOne)
