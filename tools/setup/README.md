@@ -4,6 +4,8 @@
 
 The shortcut starts `NextClientPlay.exe`. Each time, it asks GitHub for the fork's latest release; when the installed one is older and the game is not running, it downloads the release, checks it against the hashes in `NextClient-<tag>.release.json`, replaces the release files and then starts the game. Existing `*.cfg` files and `setting_guard.ini` are kept, except under `platform/defaults`. When GitHub cannot be reached or a release has no files yet, the game starts as installed. `config.cfg` is never written, replaced or removed.
 
+The wizard also offers to install the 1.6 Competitive launcher, selected by default. The option is shown only when 1.6 Competitive is not already installed for this user or computer; setup then downloads its newest installer and runs it silently. A failed download or install of it does not stop the game setup. Uninstalling pNextClient does not remove 1.6 Competitive.
+
 Uninstalling removes the files the installer downloaded and leaves everything else in the folder: settings, custom maps, demos.
 
 The game files come from the 1.6 Competitive download servers; their path and SHA-256 are constants in `src/main.rs`, next to the server list. The installer itself does not change per release, because it always fetches the latest one.

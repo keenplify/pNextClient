@@ -8,7 +8,7 @@
 [Setup]
 AppId={{6B0E3B4E-6E0C-4C3B-9B56-7C1F4C2D9A11}
 AppName={#AppName}
-AppVersion=1.0.0
+AppVersion=1.1.0
 AppPublisher=keenplify
 AppPublisherURL=https://github.com/keenplify/pNextClient
 DefaultDirName={sd}\Games\{#AppName}
@@ -30,6 +30,8 @@ FinishedLabel=Setup has finished. Steam is not required to play: without it the 
 
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"
+; Offered only when 1.6 Competitive is not on this computer yet, so it is never installed twice.
+Name: competitive; Description: "Install 1.6 Competitive (matchmaking, ranks and skins for this game)"; Check: not CompetitiveInstalled
 
 [Files]
 Source: "target\i686-pc-windows-msvc\release\{#Program}"; DestDir: "{app}"; Flags: ignoreversion
@@ -46,9 +48,40 @@ Filename: "{app}\{#Program}"; Description: "Start Counter-Strike"; Flags: postin
 Filename: "{app}\{#Program}"; Parameters: "--uninstall"; Flags: runhidden; RunOnceId: "GameFiles"
 
 [Code]
+const
+  // Redirects to the newest 1.6 Competitive Windows installer.
+  CompetitiveUrl = 'https://www.papamo.dev/16competitive/download/windows';
+  CompetitiveSetup = '16competitive-setup.exe';
+
 var
   DownloadPage: TOutputProgressWizardPage;
   DownloadError: String;
+  CompetitiveReady: Boolean;
+
+function CompetitiveListed(const Root: Integer): Boolean;
+var
+  Names: TArrayOfString;
+  Name: String;
+  Index: Integer;
+begin
+  Result := False;
+  if RegGetSubkeyNames(Root, 'Software\Microsoft\Windows\CurrentVersion\Uninstall', Names) then
+    for Index := 0 to GetArrayLength(Names) - 1 do
+      if RegQueryStringValue(Root, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + Names[Index], 'DisplayName', Name)
+        and (Name = '1.6 Competitive') then
+      begin
+        Result := True;
+        exit;
+      end;
+end;
+
+// True when 1.6 Competitive is installed for this user or for the whole computer.
+function CompetitiveInstalled: Boolean;
+begin
+  Result := CompetitiveListed(HKCU) or CompetitiveListed(HKLM32) or
+    (IsWin64 and CompetitiveListed(HKLM64)) or
+    FileExists(ExpandConstant('{localappdata}\Programs\16competitive-client\16competitive-client.exe'));
+end;
 
 function FolderIsEmpty(const Folder: String): Boolean;
 var
@@ -106,6 +139,29 @@ begin
   end;
 end;
 
+// 1.6 Competitive is optional: when its download fails, setup goes on without it.
+procedure DownloadCompetitive;
+var
+  Page: TDownloadWizardPage;
+begin
+  CompetitiveReady := False;
+  if CompetitiveInstalled then
+    exit;
+  Page := CreateDownloadPage('Downloading', 'Setup is downloading 1.6 Competitive.', nil);
+  Page.Add(CompetitiveUrl, CompetitiveSetup, '');
+  Page.Show;
+  try
+    try
+      Page.Download;
+      CompetitiveReady := True;
+    except
+      SuppressibleMsgBox('1.6 Competitive could not be downloaded, so setup continues without it. You can get it later from papamo.dev/16competitive.', mbInformation, MB_OK, IDOK);
+    end;
+  finally
+    Page.Hide;
+  end;
+end;
+
 // Runs before any file is installed, so a failed download leaves nothing registered.
 // A second attempt continues with what is already in the folder.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -131,4 +187,18 @@ begin
   finally
     DownloadPage.Hide;
   end;
+  if (Result = '') and WizardIsTaskSelected('competitive') then
+    DownloadCompetitive;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+begin
+  if (CurStep <> ssPostInstall) or not CompetitiveReady then
+    exit;
+  WizardForm.StatusLabel.Caption := 'Installing 1.6 Competitive...';
+  // Its own installer runs silently and adds its own shortcuts and uninstaller.
+  if not Exec(ExpandConstant('{tmp}\' + CompetitiveSetup), '/S', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    SuppressibleMsgBox('1.6 Competitive could not be installed. Counter-Strike is installed; you can get 1.6 Competitive later from papamo.dev/16competitive.', mbInformation, MB_OK, IDOK);
 end;
