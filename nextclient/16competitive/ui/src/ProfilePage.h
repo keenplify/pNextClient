@@ -10,6 +10,7 @@ namespace vgui2
 {
     class Button;
     class Label;
+    class ListPanel;
     class PropertySheet;
     class TextEntry;
 } // namespace vgui2
@@ -63,6 +64,12 @@ namespace competitive16
         vgui2::Label* account_{};
         vgui2::Button* sign_out_{};
         std::vector<Stat> stats_;
+        vgui2::Label* played_modes_label_{};
+        vgui2::ListPanel* played_modes_{};
+        vgui2::Label* played_maps_label_{};
+        vgui2::ListPanel* played_maps_{};
+        vgui2::Label* recent_label_{};
+        vgui2::ListPanel* recent_{};
 
     public:
         ProfilePage(vgui2::Panel* parent, vgui2::PropertySheet* tabs);
@@ -76,6 +83,7 @@ namespace competitive16
 
         void Submit();
         void SyncModeTabs();
+        void FillLists(const Profile& profile);
         void UpdateView();
     };
 } // namespace competitive16

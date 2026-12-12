@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cwchar>
+#include <initializer_list>
 #include <iterator>
 #include <string_view>
 #include <utility>
@@ -10,7 +11,9 @@
 #include <vgui/IVGui.h>
 #include <vgui_controls/Button.h>
 #include <vgui_controls/Controls.h>
+#include <KeyValues.h>
 #include <vgui_controls/Label.h>
+#include <vgui_controls/ListPanel.h>
 #include <vgui_controls/PropertySheet.h>
 #include <vgui_controls/TextEntry.h>
 
@@ -36,6 +39,13 @@ namespace competitive16
         constexpr int kButtonWidth = 130;
         constexpr int kSwitchWidth = 220;
         constexpr int kTabTitleSize = 64;
+        constexpr int kSectionGap = 14;
+        constexpr int kLevelShare = 2;
+
+        // Header, then one row per most-played entry.
+        constexpr int kPlayedListHeight = 150;
+
+        constexpr char kResultTokenPrefix[] = "Competitive16_Result_";
 
         constexpr char kModeNameTokenPrefix[] = "Competitive16_Mode_";
         constexpr char kModeTabTokenPrefix[] = "Competitive16_ModeTab_";
@@ -100,6 +110,64 @@ namespace competitive16
             return text;
         }
 
+        // The built-in name of a mode or a result when there is one, else the backend's word.
+        std::wstring Named(const char* prefix, const std::string& word)
+        {
+            std::string token = prefix + word;
+
+            return HasText(token.c_str()) ? std::wstring(Text(token.c_str())) : Widen(word);
+        }
+
+        std::wstring Percent(int part, int whole)
+        {
+            return whole > 0 ? std::to_wstring(part * 100 / whole) + L"%" : std::wstring(L"-");
+        }
+
+        vgui2::ListPanel* NewList(vgui2::Panel* parent, const char* name)
+        {
+            vgui2::ListPanel* list = new vgui2::ListPanel(parent, name);
+
+            list->SetAllowUserModificationOfColumns(false);
+            list->SetMultiselectEnabled(false);
+
+            return list;
+        }
+
+        void AddColumn(vgui2::ListPanel* list, int index, const char* name, const char* title, int width)
+        {
+            list->AddColumnHeader(index, name, title, width, vgui2::ListPanel::COLUMN_RESIZEWITHWINDOW);
+
+            // The rows keep the backend's order.
+            list->SetColumnSortable(index, false);
+        }
+
+        void AddRow(vgui2::ListPanel* list, std::initializer_list<std::pair<const char*, std::wstring>> cells)
+        {
+            KeyValues* row = new KeyValues("row");
+
+            for (const auto& [name, text] : cells)
+            {
+                row->SetWString(name, text.c_str());
+            }
+
+            list->AddItem(row, 0, false, false);
+            row->deleteThis();
+        }
+
+        void FillPlayed(vgui2::ListPanel* list, const std::vector<PlayCount>& counts, int total, const char* prefix)
+        {
+            list->RemoveAll();
+
+            for (const PlayCount& count : counts)
+            {
+                AddRow(list, {
+                                 {"name", prefix != nullptr ? Named(prefix, count.id) : Widen(count.id)},
+                                 {"matches", std::to_wstring(count.matches) + L"  (" + Percent(count.matches, total) + L")"},
+                                 {"winrate", Percent(count.wins, count.matches)},
+                             });
+            }
+        }
+
         std::vector<std::wstring> StatValues(const Profile& profile)
         {
             std::wstring level = std::to_wstring(profile.level);
@@ -143,6 +211,28 @@ namespace competitive16
         {
             stats_.push_back(Stat{new vgui2::Label(this, "StatName", name), new vgui2::Label(this, "StatValue", "")});
         }
+
+        played_modes_label_ = new vgui2::Label(this, "PlayedModesLabel", "#Competitive16_PlayedModes");
+        played_modes_ = NewList(this, "PlayedModes");
+        played_maps_label_ = new vgui2::Label(this, "PlayedMapsLabel", "#Competitive16_PlayedMaps");
+        played_maps_ = NewList(this, "PlayedMaps");
+        recent_label_ = new vgui2::Label(this, "RecentLabel", "#Competitive16_RecentMatches");
+        recent_ = NewList(this, "RecentMatches");
+
+        AddColumn(played_modes_, 0, "name", "#Competitive16_ColumnMode", 160);
+        AddColumn(played_modes_, 1, "matches", "#Competitive16_ColumnMatches", 110);
+        AddColumn(played_modes_, 2, "winrate", "#Competitive16_WinRate", 80);
+        AddColumn(played_maps_, 0, "name", "#Competitive16_ColumnMap", 160);
+        AddColumn(played_maps_, 1, "matches", "#Competitive16_ColumnMatches", 110);
+        AddColumn(played_maps_, 2, "winrate", "#Competitive16_WinRate", 80);
+        AddColumn(recent_, 0, "map", "#Competitive16_ColumnMap", 150);
+        AddColumn(recent_, 1, "mode", "#Competitive16_ColumnMode", 130);
+        AddColumn(recent_, 2, "result", "#Competitive16_ColumnResult", 80);
+        AddColumn(recent_, 3, "score", "#Competitive16_ColumnScore", 80);
+        AddColumn(recent_, 4, "kda", "#Competitive16_ColumnKda", 110);
+        AddColumn(recent_, 5, "mmr", "#Competitive16_ColumnMmr", 70);
+        AddColumn(recent_, 6, "date", "#Competitive16_ColumnDate", 100);
+        recent_->SetEmptyListText("#Competitive16_NoMatches");
 
         username_->SetMaximumCharCount(kUsernameBufferSize - 2);
         email_->SetMaximumCharCount(kEmailBufferSize - 2);
@@ -205,14 +295,38 @@ namespace competitive16
         int count = (int)stats_.size();
         int stats_y = kMargin + row + kRowGap;
 
+        // The level carries its title, so it gets a wider cell than the plain numbers.
+        int shares = count + kLevelShare - 1;
+        int share = 0;
+
         for (int i = 0; i < count; i++)
         {
-            int left = kMargin + content_wide * i / count;
-            int cell = content_wide * (i + 1) / count - content_wide * i / count;
+            int span = i == 0 ? kLevelShare : 1;
+            int left = kMargin + content_wide * share / shares;
+            int cell = content_wide * (share + span) / shares - content_wide * share / shares;
 
             stats_[i].name->SetBounds(left, stats_y, cell, kRowHeight);
             stats_[i].value->SetBounds(left, stats_y + kRowHeight, cell, kRowHeight);
+            share += span;
         }
+
+        // Below the figures: what was played most, side by side, then the latest matches.
+        int status_y = tall - kMargin - kRowHeight;
+        int lists_y = stats_y + 2 * kRowHeight + kSectionGap;
+        int half = (content_wide - kSectionGap) / 2;
+        int right_x = kMargin + half + kSectionGap;
+        int played_tall = std::min(kPlayedListHeight, std::max((status_y - lists_y) / 2 - kRowHeight, 0));
+
+        played_modes_label_->SetBounds(kMargin, lists_y, half, kRowHeight);
+        played_maps_label_->SetBounds(right_x, lists_y, half, kRowHeight);
+        played_modes_->SetBounds(kMargin, lists_y + kRowHeight, half, played_tall);
+        played_maps_->SetBounds(right_x, lists_y + kRowHeight, half, played_tall);
+
+        int recent_y = lists_y + kRowHeight + played_tall + kSectionGap;
+
+        recent_label_->SetBounds(kMargin, recent_y, content_wide, kRowHeight);
+        recent_->SetBounds(kMargin, recent_y + kRowHeight, content_wide,
+            std::max(status_y - kRowGap - recent_y - kRowHeight, 0));
 
         status_->SetBounds(kMargin, tall - kMargin - kRowHeight, content_wide, kRowHeight);
     }
@@ -369,6 +483,48 @@ namespace competitive16
         tabs_->SetActivePage(active_is_browser_tab ? active : this);
     }
 
+    void ProfilePage::FillLists(const Profile& profile)
+    {
+        int total = profile.wins + profile.losses;
+
+        for (const PlayCount& count : profile.played_modes)
+        {
+            total = std::max(total, count.matches);
+        }
+
+        int played = 0;
+
+        for (const PlayCount& count : profile.played_modes)
+        {
+            played += count.matches;
+        }
+
+        // The modes add up to every finished match when the list was not cut short.
+        total = std::max(total, played);
+
+        FillPlayed(played_modes_, profile.played_modes, total, kModeNameTokenPrefix);
+        FillPlayed(played_maps_, profile.played_maps, total, nullptr);
+
+        recent_->RemoveAll();
+
+        for (const RecentMatch& match : profile.recent_matches)
+        {
+            std::wstring change = match.mmr_change > 0 ? L"+" + std::to_wstring(match.mmr_change)
+                                                         : std::to_wstring(match.mmr_change);
+
+            AddRow(recent_, {
+                                {"map", Widen(match.map_id)},
+                                {"mode", Named(kModeNameTokenPrefix, match.mode)},
+                                {"result", Named(kResultTokenPrefix, match.result)},
+                                {"score", Widen(match.score)},
+                                {"kda", std::to_wstring(match.kills) + L" / " + std::to_wstring(match.deaths) + L" / " +
+                                            std::to_wstring(match.assists)},
+                                {"mmr", change},
+                                {"date", Widen(match.date)},
+                            });
+        }
+    }
+
     void ProfilePage::UpdateView()
     {
         CompetitiveClient::Account account = client_.account();
@@ -380,7 +536,7 @@ namespace competitive16
 
         // The figures change after a match; their sum stands in for all of them.
         int figures = profile.mmr + profile.level + profile.wins + profile.losses + profile.kills + profile.deaths +
-                      profile.assists;
+                      profile.assists + (int)profile.recent_matches.size();
 
         if (!view_shown_ || account != shown_account_ || registering_ != shown_registering_ ||
             profile.username != shown_username_ || figures != shown_figures_)
@@ -413,6 +569,14 @@ namespace competitive16
                 stats_[i].value->SetVisible(has_profile);
                 stats_[i].value->SetText(values[i].c_str());
             }
+
+            for (vgui2::Panel* panel : std::initializer_list<vgui2::Panel*>{played_modes_label_, played_modes_,
+                     played_maps_label_, played_maps_, recent_label_, recent_})
+            {
+                panel->SetVisible(has_profile);
+            }
+
+            FillLists(profile);
 
             if (online)
             {

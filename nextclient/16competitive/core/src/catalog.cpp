@@ -20,6 +20,10 @@ namespace competitive16
         constexpr size_t kMaxModes = 32;
         constexpr size_t kMaxRegions = 16;
         constexpr size_t kPlayerIdLength = 36;
+        constexpr size_t kMaxRecentMatches = 10;
+        constexpr size_t kMaxPlayCounts = 6;
+        constexpr size_t kDateLength = 10;
+        constexpr double kMaxMmrChange = 10000.0;
         constexpr size_t kMaxPreviewNameLength = 100;
         constexpr std::string_view kPreviewDirectory = "/maps/previews/";
         constexpr size_t kMaxRegionIdLength = 32;
@@ -208,6 +212,86 @@ namespace competitive16
             }
 
             return std::string(kPreviewDirectory) + std::string(name);
+        }
+
+        const std::string* FindString(const tao::json::value& object, const char* key);
+
+        // A short word or number of the backend's that is drawn as it arrives; empty when it is not one.
+        std::string FindWord(const tao::json::value& object, const char* key)
+        {
+            const std::string* text = FindString(object, key);
+
+            return text != nullptr && IsDisplayName(*text) ? *text : std::string();
+        }
+
+        std::vector<PlayCount> FindPlayCounts(const tao::json::value& activity, const char* key)
+        {
+            std::vector<PlayCount> counts;
+            const tao::json::value* list = activity.find(key);
+
+            if (list == nullptr || !list->is_array())
+            {
+                return counts;
+            }
+
+            for (const tao::json::value& entry : list->get_array())
+            {
+                if (counts.size() == kMaxPlayCounts || !entry.is_object())
+                {
+                    break;
+                }
+
+                PlayCount count{FindWord(entry, "id"), FindInt(entry, "matches"), FindInt(entry, "wins")};
+
+                if (!count.id.empty())
+                {
+                    counts.push_back(std::move(count));
+                }
+            }
+
+            return counts;
+        }
+
+        std::vector<RecentMatch> FindRecentMatches(const tao::json::value& player)
+        {
+            std::vector<RecentMatch> matches;
+            const tao::json::value* list = player.find("recentMatches");
+
+            if (list == nullptr || !list->is_array())
+            {
+                return matches;
+            }
+
+            for (const tao::json::value& entry : list->get_array())
+            {
+                if (matches.size() == kMaxRecentMatches || !entry.is_object())
+                {
+                    break;
+                }
+
+                RecentMatch match;
+                const tao::json::value* change = entry.find("mmrChange");
+
+                match.map_id = FindWord(entry, "mapId");
+                match.mode = FindWord(entry, "mode");
+                match.result = FindWord(entry, "result");
+                match.score = FindWord(entry, "score");
+                match.kills = FindInt(entry, "kills");
+                match.deaths = FindInt(entry, "deaths");
+                match.assists = FindInt(entry, "assists");
+                match.date = FindWord(entry, "completedAt").substr(0, kDateLength);
+
+                if (change != nullptr && change->is_number())
+                {
+                    double number = change->as<double>();
+
+                    match.mmr_change = number >= -kMaxMmrChange && number <= kMaxMmrChange ? (int)number : 0;
+                }
+
+                matches.push_back(std::move(match));
+            }
+
+            return matches;
         }
 
         const std::string* FindString(const tao::json::value& object, const char* key)
@@ -437,6 +521,17 @@ namespace competitive16
         out.kills = FindInt(*player, "kills");
         out.deaths = FindInt(*player, "deaths");
         out.assists = FindInt(*player, "assists");
+        out.recent_matches = FindRecentMatches(*player);
+        out.played_modes.clear();
+        out.played_maps.clear();
+
+        const tao::json::value* activity = player->find("activity");
+
+        if (activity != nullptr && activity->is_object())
+        {
+            out.played_modes = FindPlayCounts(*activity, "modes");
+            out.played_maps = FindPlayCounts(*activity, "maps");
+        }
 
         return true;
     }

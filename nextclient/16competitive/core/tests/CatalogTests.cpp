@@ -113,7 +113,9 @@ TEST(Competitive16Catalog, ReadsTheProfile)
 
     ASSERT_TRUE(DecodeProfile(
         R"({"player":{"id":"1","username":"keen","mmr":891,"level":12,"levelTitle":"Gold II","wins":44,"losses":112,)"
-        R"("kills":2275,"deaths":1393,"assists":338,"recentMatches":[{"a":[{"b":1}]}]}})",
+        R"("kills":2275,"deaths":1393,"assists":338,"recentMatches":[{"mapId":"de_dust2","mode":"5v5","result":"loss",)"
+        R"("score":"9-13","kills":14,"deaths":17,"assists":3,"mmrChange":-12,"completedAt":"2026-12-11T10:20:30.000Z"}],)"
+        R"("activity":{"total":2,"modes":[{"id":"ffa","matches":81,"wins":15}],"maps":[{"id":"de_dust2","matches":43,"wins":11}]}}})",
         profile));
     EXPECT_EQ(profile.username, "keen");
     EXPECT_EQ(profile.mmr, 891);
@@ -124,6 +126,15 @@ TEST(Competitive16Catalog, ReadsTheProfile)
     EXPECT_EQ(profile.kills, 2275);
     EXPECT_EQ(profile.deaths, 1393);
     EXPECT_EQ(profile.assists, 338);
+    ASSERT_EQ(profile.recent_matches.size(), 1u);
+    EXPECT_EQ(profile.recent_matches[0].map_id, "de_dust2");
+    EXPECT_EQ(profile.recent_matches[0].score, "9-13");
+    EXPECT_EQ(profile.recent_matches[0].mmr_change, -12);
+    EXPECT_EQ(profile.recent_matches[0].date, "2026-12-11");
+    ASSERT_EQ(profile.played_modes.size(), 1u);
+    EXPECT_EQ(profile.played_modes[0].matches, 81);
+    ASSERT_EQ(profile.played_maps.size(), 1u);
+    EXPECT_EQ(profile.played_maps[0].wins, 11);
     EXPECT_EQ(ProfilePath("813b177a-f0ac-4a14-8656-cc290823b683"), "/profile/players/813b177a-f0ac-4a14-8656-cc290823b683");
     EXPECT_TRUE(ProfilePath("../../auth/session").empty());
     EXPECT_FALSE(DecodeProfile(R"({"error":"INVALID_CREDENTIALS"})", profile));

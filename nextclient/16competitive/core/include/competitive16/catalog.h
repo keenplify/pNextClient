@@ -40,6 +40,32 @@ namespace competitive16
         std::string manual_token;
     };
 
+    // One finished match of the account.
+    struct RecentMatch
+    {
+        std::string map_id;
+        std::string mode;
+
+        // "win", "loss" or another word of the backend's.
+        std::string result;
+        std::string score;
+        int kills{};
+        int deaths{};
+        int assists{};
+        int mmr_change{};
+
+        // The day it ended, as YYYY-MM-DD; empty when unknown.
+        std::string date;
+    };
+
+    // How often the account played a map or a mode.
+    struct PlayCount
+    {
+        std::string id;
+        int matches{};
+        int wins{};
+    };
+
     // What the profile page shows about the account (/profile/players/<id>).
     struct Profile
     {
@@ -54,6 +80,13 @@ namespace competitive16
         int kills{};
         int deaths{};
         int assists{};
+
+        // Newest first.
+        std::vector<RecentMatch> recent_matches;
+
+        // Most played first.
+        std::vector<PlayCount> played_modes;
+        std::vector<PlayCount> played_maps;
     };
 
     inline constexpr char kBackendHost[] = "16competitive.papamo.dev";
