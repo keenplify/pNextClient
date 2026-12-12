@@ -24,6 +24,7 @@ if (WIN32)
             ui/previews/previews.rc
             ui/src/CompetitiveClient.cpp
             ui/src/MapTile.cpp
+            ui/src/launcher_app.cpp
             ui/src/local_previews.cpp
             ui/src/game_window.cpp
             ui/src/MatchFoundDialog.cpp

@@ -294,7 +294,8 @@ namespace competitive16
         // A search can be stopped from any mode's tab: one that the backend restored after a
         // reconnect belongs to no tab here.
         bool searching = phase == QueuePhase::Queued;
-        bool ready_check = phase == QueuePhase::ReadyCheck && !client_.has_accepted();
+        bool ready_check =
+            phase == QueuePhase::ReadyCheck && !client_.has_accepted() && !client_.launcher_handles_match();
         bool choosing = idle || phase == QueuePhase::Queued;
 
         find_->SetVisible(choosing);

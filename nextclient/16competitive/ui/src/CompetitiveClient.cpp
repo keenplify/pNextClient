@@ -6,6 +6,7 @@
 #include <competitive16/auth.h>
 #include <competitive16/session_store.h>
 
+#include "launcher_app.h"
 #include "local_previews.h"
 #include "strings.h"
 #include "web_browser.h"
@@ -15,6 +16,7 @@ namespace competitive16
     namespace
     {
         constexpr std::chrono::seconds kSocialPollInterval{2};
+        constexpr std::chrono::seconds kLauncherCheckInterval{1};
 
         constexpr char kSocketPath[] = "/matchmaking/ws";
 
@@ -69,7 +71,14 @@ namespace competitive16
             return;
         }
 
-        if (std::optional<MatchConnect> connect = session_.TakeConnect())
+        if (Clock::now() >= next_launcher_check_)
+        {
+            next_launcher_check_ = Clock::now() + kLauncherCheckInterval;
+            launcher_running_ = IsLauncherAppRunning();
+        }
+
+        // The desktop app joins the server itself when it is open; two joins would collide.
+        if (std::optional<MatchConnect> connect = session_.TakeConnect(); connect && !launcher_running_)
         {
             join_match_id_ = connect->match_id;
         }
@@ -482,6 +491,11 @@ namespace competitive16
     QueuePhase CompetitiveClient::phase() const
     {
         return session_.phase();
+    }
+
+    bool CompetitiveClient::launcher_handles_match() const
+    {
+        return launcher_running_;
     }
 
     const MatchFound& CompetitiveClient::match() const
@@ -920,7 +934,8 @@ namespace competitive16
             status_ = session_.has_accepted()
                           ? Progress("Competitive16_StatusAccepted", (int)session_.ready().accepted_player_ids.size(),
                                 session_.ready().players_required)
-                          : std::wstring(Text("Competitive16_StatusReadyCheck"));
+                          : std::wstring(Text(launcher_running_ ? "Competitive16_StatusReadyCheckInApp"
+                                                                : "Competitive16_StatusReadyCheck"));
         }
         else if (phase == QueuePhase::Starting || phase == QueuePhase::Connecting)
         {

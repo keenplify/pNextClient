@@ -240,7 +240,8 @@ namespace competitive16
     {
         View view;
 
-        if (client_.phase() == QueuePhase::ReadyCheck)
+        // The desktop app shows its own screen when it is open.
+        if (client_.phase() == QueuePhase::ReadyCheck && !client_.launcher_handles_match())
         {
             const MatchFound& match = client_.match();
             const ReadyCheck& ready = client_.ready();
@@ -256,7 +257,7 @@ namespace competitive16
         }
 
 #ifdef COMPETITIVE16_PREVIEW_MATCH_FOUND
-        bool searching = client_.phase() == QueuePhase::Queued;
+        bool searching = client_.phase() == QueuePhase::Queued && !client_.launcher_handles_match();
         auto now = std::chrono::steady_clock::now();
 
         if (searching && !searching_)

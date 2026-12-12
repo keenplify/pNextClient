@@ -59,6 +59,7 @@ namespace competitive16
             {"Competitive16_StatusJoining", L"Joining the queue..."},
             {"Competitive16_StatusQueued", L"Searching for players:"},
             {"Competitive16_StatusReadyCheck", L"Match found. Accept to play."},
+            {"Competitive16_StatusReadyCheckInApp", L"Match found. Accept it in the 1.6 Competitive app."},
             {"Competitive16_StatusAccepted", L"Accepted. Waiting for the other players:"},
             {"Competitive16_StatusStarting", L"All players accepted. Starting the match server..."},
             {"Competitive16_StatusJoiningServer", L"Joining the match server..."},

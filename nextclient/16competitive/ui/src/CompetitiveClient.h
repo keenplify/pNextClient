@@ -102,6 +102,10 @@ namespace competitive16
 
         // A message that stays on the status line until the queue's phase changes.
         // When the open ready check runs out, and the deadline that time was taken from.
+        // Whether the desktop app is running, looked up now and then.
+        bool launcher_running_{};
+        Clock::time_point next_launcher_check_{};
+
         Clock::time_point ready_until_{};
         Clock::time_point decline_from_{};
         std::string ready_deadline_;
@@ -134,6 +138,10 @@ namespace competitive16
         Account account() const;
         QueuePhase phase() const;
         bool has_accepted() const;
+
+        // True while the desktop app is open: it answers a found match and joins the server, so this
+        // client offers neither.
+        bool launcher_handles_match() const;
 
         // The match found and its ready check; meaningful during QueuePhase::ReadyCheck.
         const MatchFound& match() const;
