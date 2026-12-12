@@ -109,6 +109,7 @@ namespace competitive16
         {
             ready_deadline_ = session_.ready().deadline;
             ready_until_ = Clock::now() + std::chrono::seconds(std::max(session_.ready().seconds_allowed, 0));
+            decline_from_ = Clock::now() + std::chrono::seconds(session_.ready().decline_after_seconds);
         }
 
         if (phase != last_phase_)
@@ -299,6 +300,11 @@ namespace competitive16
         auto left = std::chrono::ceil<std::chrono::seconds>(ready_until_ - Clock::now()).count();
 
         return (int)std::max<long long>(left, 0);
+    }
+
+    bool CompetitiveClient::can_decline() const
+    {
+        return !ready_deadline_.empty() && Clock::now() >= decline_from_;
     }
 
     QueueMap CompetitiveClient::FindMap(const std::string& map_id) const

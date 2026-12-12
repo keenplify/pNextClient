@@ -219,10 +219,13 @@ namespace competitive16
         std::string deadline = message.deadline.empty() ? ready_.deadline : message.deadline;
 
         int seconds_allowed = message.deadline.empty() ? ready_.seconds_allowed : message.seconds_allowed;
+        int decline_after_seconds =
+            message.deadline.empty() ? ready_.decline_after_seconds : message.decline_after_seconds;
 
         ready_ = message;
         ready_.deadline = std::move(deadline);
         ready_.seconds_allowed = seconds_allowed;
+        ready_.decline_after_seconds = decline_after_seconds;
 
         if (has_accepted())
         {

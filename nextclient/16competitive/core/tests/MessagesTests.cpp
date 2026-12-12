@@ -78,9 +78,10 @@ TEST(Competitive16Messages, DecodesTheMatchMessages)
         R"("teams":{"teamA":[{"id":"p1","username":"Ann","mmr":900}],"teamB":[]}})");
     ReadyCheck check = Decode<ReadyCheck>(
         R"({"type":"match_ready_check","matchId":"m1","deadline":"2026-12-12T10:00:00Z",)"
-        R"("serverNow":"2026-12-12T09:59:35.250Z","acceptedPlayerIds":["p1"],"playersRequired":10})");
+        R"("serverNow":"2026-12-12T09:59:35.250Z","declineAvailableAt":"2026-12-12T09:59:47Z","acceptedPlayerIds":["p1"],"playersRequired":10})");
 
     EXPECT_EQ(check.seconds_allowed, 25);
+    EXPECT_EQ(check.decline_after_seconds, 12);
     EXPECT_EQ(SecondsBetween("2026-12-31T23:59:50Z", "2027-01-01T00:00:10Z"), 20);
     EXPECT_EQ(SecondsBetween("2026-12-12T10:00:00Z", "2026-12-12T10:00:00Z"), -1);
     EXPECT_EQ(SecondsBetween("yesterday", "2026-12-12T10:00:00Z"), -1);

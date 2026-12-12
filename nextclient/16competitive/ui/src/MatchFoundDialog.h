@@ -35,6 +35,7 @@ namespace competitive16
             // Seconds left to accept, or -1 when unknown.
             int seconds = -1;
             bool answered{};
+            bool can_decline = true;
         };
 
         CompetitiveClient& client_;

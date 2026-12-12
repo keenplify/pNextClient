@@ -83,6 +83,7 @@ namespace competitive16
         // A message that stays on the status line until the queue's phase changes.
         // When the open ready check runs out, and the deadline that time was taken from.
         Clock::time_point ready_until_{};
+        Clock::time_point decline_from_{};
         std::string ready_deadline_;
 
         std::wstring notice_;
@@ -113,6 +114,9 @@ namespace competitive16
 
         // Seconds left to accept, or -1 when the backend did not say.
         int ready_seconds_left() const;
+
+        // False while the backend would still refuse a decline of the open ready check.
+        bool can_decline() const;
 
         // The map as the catalog lists it, or one with only the id.
         QueueMap FindMap(const std::string& map_id) const;

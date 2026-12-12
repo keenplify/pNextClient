@@ -1,5 +1,6 @@
 #include <competitive16/messages.h>
 
+#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -228,6 +229,13 @@ namespace competitive16
                 int seconds = SecondsBetween(server_now, message.deadline);
 
                 message.seconds_allowed = seconds <= kMaxReadySeconds ? seconds : -1;
+
+                std::string decline_from;
+
+                if (ReadString(root, "declineAvailableAt", decline_from))
+                {
+                    message.decline_after_seconds = std::clamp(SecondsBetween(server_now, decline_from), 0, kMaxReadySeconds);
+                }
             }
 
             out = std::move(message);

@@ -300,6 +300,7 @@ namespace competitive16
         find_->SetText(searching_here ? "#Competitive16_CancelSearch" : "#Competitive16_FindGame");
         accept_->SetVisible(ready_check);
         decline_->SetVisible(ready_check);
+        decline_->SetEnabled(client_.can_decline());
         region_->SetEnabled(idle);
 
         int selected = 0;

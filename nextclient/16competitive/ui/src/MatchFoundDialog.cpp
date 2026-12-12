@@ -132,6 +132,7 @@ namespace competitive16
 
         accept_->SetVisible(!view.answered);
         decline_->SetVisible(!view.answered);
+        decline_->SetEnabled(view.can_decline);
     }
 
     void MatchFoundDialog::ApplySchemeSettings(vgui2::IScheme* scheme)
@@ -222,6 +223,12 @@ namespace competitive16
             preview_accepted_ = accept;
             preview_closed_ = !accept;
 
+            // Declining a real match leaves the queue, so the preview does too.
+            if (!accept)
+            {
+                client_.CancelSearch();
+            }
+
             return;
         }
 #endif
@@ -245,6 +252,7 @@ namespace competitive16
             view.required = ready.players_required;
             view.seconds = client_.ready_seconds_left();
             view.answered = client_.has_accepted();
+            view.can_decline = client_.can_decline();
         }
 
 #ifdef COMPETITIVE16_PREVIEW_MATCH_FOUND
