@@ -1,0 +1,135 @@
+#pragma once
+
+#include <chrono>
+#include <map>
+#include <string>
+#include <vector>
+
+#include <competitive16/BackendConnection.h>
+#include <competitive16/QueueSession.h>
+#include <competitive16/catalog.h>
+
+namespace competitive16
+{
+    // The account, the queue and the lists the tabs show. One instance serves every tab; the
+    // profile tab owns it and calls Tick. Main thread only.
+    class CompetitiveClient
+    {
+    public:
+        enum class Account
+        {
+            SignedOut,
+            SigningIn,
+            Connecting,
+            Online,
+        };
+
+    private:
+        using Clock = std::chrono::steady_clock;
+
+        // The connection carries one request at a time.
+        enum class Request
+        {
+            None,
+            SignIn,
+            SignOut,
+            Profile,
+            Catalog,
+            Regions,
+            MatchServer,
+            Image,
+        };
+
+        BackendConnection connection_;
+        QueueSession session_;
+
+        // The saved session token; the socket is kept open while there is one.
+        std::string token_;
+        Request request_ = Request::None;
+        bool socket_open_{};
+        bool socket_opening_{};
+        Clock::time_point next_ping_{};
+        Clock::time_point next_reconnect_{};
+
+        Profile profile_;
+        bool profile_loaded_{};
+        Clock::time_point next_profile_{};
+
+        std::vector<QueueMode> modes_;
+        bool catalog_loaded_{};
+        int catalog_revision_{};
+        Clock::time_point next_catalog_{};
+
+        // The region picker's rows after "Automatic", in its order.
+        std::vector<std::string> regions_;
+        bool regions_loaded_{};
+        int regions_revision_{};
+        Clock::time_point next_regions_{};
+        size_t region_row_{};
+
+        // Map pictures by path; an empty picture marks one that could not be loaded.
+        std::map<std::string, Image> images_;
+        std::string image_path_;
+
+        // The mode searched for, or -1.
+        int queued_mode_ = -1;
+
+        // The match whose server is to be joined once the connection is free.
+        std::string join_match_id_;
+
+        // A message that stays on the status line until the queue's phase changes.
+        std::wstring notice_;
+        std::wstring status_;
+        QueuePhase last_phase_ = QueuePhase::Offline;
+
+    public:
+        CompetitiveClient();
+
+        void Tick();
+
+        // False, with the reason on the status line, for an entry the backend would refuse.
+        bool SignIn(const std::string& username, const std::string& password);
+        void SignOut();
+
+        bool FindGame(size_t mode_index, std::vector<std::string> map_ids);
+        void CancelSearch();
+        void RespondReady(bool accepted);
+
+        Account account() const;
+        QueuePhase phase() const;
+        bool has_accepted() const;
+        int queued_mode() const;
+
+        // The username is empty until the profile has arrived.
+        const Profile& profile() const;
+
+        // The revision changes whenever the list does.
+        const std::vector<QueueMode>& modes() const;
+        int catalog_revision() const;
+        const std::vector<std::string>& regions() const;
+        int regions_revision() const;
+
+        // 0 is "Automatic".
+        size_t region_row() const;
+        void set_region_row(size_t row);
+
+        // The text of the status line.
+        const std::wstring& status() const;
+        void SetNotice(const char* token);
+
+        // Null until the picture has arrived, and for one that could not be loaded.
+        const Image* FindImage(const std::string& path) const;
+
+    private:
+        void StartSession(const std::string& token);
+        void EndSession(const char* notice_token);
+        void OpenSocket();
+        void HandleHttpResult(HttpResult& result);
+        void HandleSignInResult(const HttpResult& result);
+        void HandleMatchServerResult(const HttpResult& result);
+        void HandleSocketEvents();
+        void SendPendingRequests(Clock::time_point now);
+        std::string NextImagePath() const;
+        void UpdateStatus();
+    };
+} // namespace competitive16

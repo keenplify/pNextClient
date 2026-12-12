@@ -68,6 +68,40 @@ TEST(Competitive16Catalog, IgnoresNamesItCannotDraw)
     EXPECT_EQ(modes[0].maps.size(), 1u);
 }
 
+TEST(Competitive16Catalog, TakesPicturesOnlyFromTheBackendsPreviewDirectory)
+{
+    std::vector<QueueMode> modes;
+    std::string body =
+        R"({"modeOrder":["ffa"],"maps":[)"
+        R"({"id":"a","webModes":["ffa"],"previewUrl":"https://16competitive.papamo.dev/maps/previews/0a1b.webp"},)"
+        R"({"id":"b","webModes":["ffa"],"previewUrl":"https://example.com/maps/previews/0a1b.webp"},)"
+        R"({"id":"c","webModes":["ffa"],"previewUrl":"https://16competitive.papamo.dev/maps/previews/../x.png"},)"
+        R"({"id":"d","webModes":["ffa"],"previewUrl":"https://16competitive.papamo.dev/maps/previews/a.png?x=1"},)"
+        R"({"id":"e","webModes":["ffa"],"previewUrl":null}]})";
+
+    ASSERT_TRUE(DecodeCatalog(body, modes));
+    ASSERT_EQ(modes[0].maps.size(), 5u);
+    EXPECT_EQ(modes[0].maps[0].preview_path, "/maps/previews/0a1b.webp");
+    EXPECT_TRUE(modes[0].maps[1].preview_path.empty());
+    EXPECT_TRUE(modes[0].maps[2].preview_path.empty());
+    EXPECT_TRUE(modes[0].maps[3].preview_path.empty());
+    EXPECT_TRUE(modes[0].maps[4].preview_path.empty());
+}
+
+TEST(Competitive16Catalog, ReadsTheProfile)
+{
+    Profile profile;
+
+    ASSERT_TRUE(DecodeProfile(
+        R"({"expiresAt":"x","player":{"id":"1","username":"keen","mmr":891,"level":12,"levelTitle":"Gold II"}})",
+        profile));
+    EXPECT_EQ(profile.username, "keen");
+    EXPECT_EQ(profile.mmr, 891);
+    EXPECT_EQ(profile.level, 12);
+    EXPECT_EQ(profile.level_title, "Gold II");
+    EXPECT_FALSE(DecodeProfile(R"({"error":"INVALID_CREDENTIALS"})", profile));
+}
+
 TEST(Competitive16Catalog, ListsTheRegionsThatTakePlayers)
 {
     std::vector<std::string> regions;

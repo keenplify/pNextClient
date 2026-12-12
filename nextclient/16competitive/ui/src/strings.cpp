@@ -57,6 +57,8 @@ namespace competitive16
             {"Competitive16_Mode_ffa", L"FFA"},
             {"Competitive16_Mode_arena", L"Arena"},
             {"Competitive16_SignedInAs", L"Signed in as"},
+            {"Competitive16_Level", L"Level"},
+            {"Competitive16_Mmr", L"MMR"},
             {"Competitive16_ErrorUsername", L"A username has 3 to 32 letters, digits or underscores."},
             {"Competitive16_ErrorPassword", L"A password has 8 to 128 characters."},
             {"Competitive16_ErrorCredentials", L"Wrong username or password."},
@@ -86,6 +88,13 @@ namespace competitive16
         const wchar_t* text = g_pVGuiLocalize->Find(token);
 
         return text != nullptr ? text : L"";
+    }
+
+    void SetText(const char* token, const std::wstring& text)
+    {
+        std::wstring copy = text;
+
+        g_pVGuiLocalize->AddString(token, copy.data(), "");
     }
 
     bool HasText(const char* token)

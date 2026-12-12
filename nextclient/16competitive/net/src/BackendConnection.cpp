@@ -23,6 +23,9 @@ namespace competitive16
         // The largest answer is the map catalog.
         constexpr size_t kMaxHttpBodySize = 1024 * 1024;
 
+        // The backend accepts map pictures of up to 5 MiB.
+        constexpr size_t kMaxImageBodySize = 6 * 1024 * 1024;
+
         // The largest message the tab reads is a finished match's score table.
         constexpr size_t kMaxSocketMessageSize = 1024 * 1024;
         constexpr size_t kSocketReadSize = 16 * 1024;
@@ -139,7 +142,7 @@ namespace competitive16
             return true;
         }
 
-        bool ReadBody(HINTERNET request, std::string& body)
+        bool ReadBody(HINTERNET request, size_t max_size, std::string& body)
         {
             char buffer[4096];
 
@@ -157,7 +160,7 @@ namespace competitive16
                     return true;
                 }
 
-                if (body.size() + read > kMaxHttpBodySize)
+                if (body.size() + read > max_size)
                 {
                     return false;
                 }
@@ -204,7 +207,7 @@ namespace competitive16
                 WinHttpReceiveResponse(request, nullptr) &&
                 WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                     WINHTTP_HEADER_NAME_BY_INDEX, &status, &status_size, WINHTTP_NO_HEADER_INDEX) &&
-                ReadBody(request, result.body);
+                ReadBody(request, sent.image_max_side > 0 ? kMaxImageBodySize : kMaxHttpBodySize, result.body);
 
             // A request the owner cancelled is already closed.
             if (!Withdraw(state, &BackendConnection::State::http_request, request))
@@ -221,6 +224,16 @@ namespace competitive16
 
             result.completed = true;
             result.status = (int)status;
+
+            if (sent.image_max_side > 0)
+            {
+                if (status == 200)
+                {
+                    DecodeImage(result.body, sent.image_max_side, result.image);
+                }
+
+                result.body.clear();
+            }
 
             return result;
         }

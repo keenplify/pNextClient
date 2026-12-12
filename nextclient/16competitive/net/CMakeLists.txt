@@ -5,6 +5,7 @@ project(competitive16_net)
 # WinHTTP and the Windows credential store, so it adds no dependency.
 add_library(${PROJECT_NAME} STATIC
         src/BackendConnection.cpp
+        src/image.cpp
         src/session_store.cpp
 )
 add_library(competitive16::net ALIAS ${PROJECT_NAME})
@@ -14,4 +15,6 @@ target_include_directories(${PROJECT_NAME} PUBLIC include)
 target_link_libraries(${PROJECT_NAME} PRIVATE
         winhttp
         advapi32
+        ole32
+        windowscodecs
 )

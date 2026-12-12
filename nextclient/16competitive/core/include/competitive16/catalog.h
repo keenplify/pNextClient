@@ -14,6 +14,9 @@ namespace competitive16
 
         // The map's display name, or the id when the backend sends none that can be drawn.
         std::string name;
+
+        // The path of the map's picture on the backend's own host; empty when it has none there.
+        std::string preview_path;
     };
 
     struct QueueMode
@@ -33,12 +36,29 @@ namespace competitive16
         std::string manual_token;
     };
 
+    // What the profile page shows about the account (/auth/session).
+    struct Profile
+    {
+        std::string username;
+        int mmr{};
+        int level{};
+
+        // Empty when the backend sends none that can be drawn.
+        std::string level_title;
+    };
+
+    inline constexpr char kBackendHost[] = "16competitive.papamo.dev";
+    inline constexpr char kSessionPath[] = "/auth/session";
+    inline constexpr char kSignOutPath[] = "/auth/logout";
     inline constexpr char kCatalogPath[] = "/matchmaking/maps";
     inline constexpr char kRegionsPath[] = "/nodes";
 
     // The modes this client can play, in the backend's order: those open to a client without the
     // launcher's module, with at least one Counter-Strike 1.6 map. False for a malformed answer.
     bool DecodeCatalog(std::string_view body, std::vector<QueueMode>& out);
+
+    // False for an answer without a username.
+    bool DecodeProfile(std::string_view body, Profile& out);
 
     // The ids of the regions that take players now (/nodes), each once. False for a malformed answer.
     bool DecodeRegions(std::string_view body, std::vector<std::string>& out);

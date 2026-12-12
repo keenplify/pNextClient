@@ -18,6 +18,8 @@ namespace competitive16
         constexpr size_t kMaxQueueMaps = 32;
         constexpr size_t kMaxModes = 32;
         constexpr size_t kMaxRegions = 16;
+        constexpr size_t kMaxPreviewNameLength = 100;
+        constexpr std::string_view kPreviewDirectory = "/maps/previews/";
         constexpr size_t kMaxRegionIdLength = 32;
         constexpr size_t kMaxIdLength = 64;
         constexpr size_t kMaxDisplayNameLength = 40;
@@ -155,6 +157,52 @@ namespace competitive16
             return true;
         }
 
+        int FindInt(const tao::json::value& object, const char* key)
+        {
+            const tao::json::value* field = object.find(key);
+
+            if (field == nullptr || !field->is_number())
+            {
+                return 0;
+            }
+
+            double number = field->as<double>();
+
+            return number >= 0.0 && number <= 1000000.0 ? (int)number : 0;
+        }
+
+        // The path of a picture the backend serves from its own preview directory, or empty. Only
+        // that host is ever asked for a picture.
+        std::string PreviewPath(std::string_view url)
+        {
+            std::string prefix = "https://";
+
+            prefix += kBackendHost;
+            prefix += kPreviewDirectory;
+
+            if (!url.starts_with(prefix))
+            {
+                return {};
+            }
+
+            std::string_view name = url.substr(prefix.size());
+
+            if (name.empty() || name.size() > kMaxPreviewNameLength || name.front() == '.')
+            {
+                return {};
+            }
+
+            for (char c : name)
+            {
+                if (!IsAlphaNumeric(c) && c != '.' && c != '_' && c != '-')
+                {
+                    return {};
+                }
+            }
+
+            return std::string(kPreviewDirectory) + std::string(name);
+        }
+
         const std::string* FindString(const tao::json::value& object, const char* key)
         {
             const tao::json::value* field = object.find(key);
@@ -230,8 +278,10 @@ namespace competitive16
                 }
 
                 const std::string* name = FindString(map, "displayName");
+                const std::string* preview = FindString(map, "previewUrl");
 
-                result.push_back(QueueMap{*id, name != nullptr && IsDisplayName(*name) ? *name : *id});
+                result.push_back(QueueMap{*id, name != nullptr && IsDisplayName(*name) ? *name : *id,
+                    preview != nullptr ? PreviewPath(*preview) : std::string()});
             }
 
             return result;
@@ -296,6 +346,38 @@ namespace competitive16
 
             out.push_back(std::move(mode));
         }
+
+        return true;
+    }
+
+    bool DecodeProfile(std::string_view body, Profile& out)
+    {
+        tao::json::value root;
+
+        if (!Parse(body, root))
+        {
+            return false;
+        }
+
+        const tao::json::value* player = root.find("player");
+
+        if (player == nullptr || !player->is_object())
+        {
+            return false;
+        }
+
+        const std::string* username = FindString(*player, "username");
+        const std::string* title = FindString(*player, "levelTitle");
+
+        if (username == nullptr || !IsDisplayName(*username))
+        {
+            return false;
+        }
+
+        out.username = *username;
+        out.mmr = FindInt(*player, "mmr");
+        out.level = FindInt(*player, "level");
+        out.level_title = title != nullptr && IsDisplayName(*title) ? *title : std::string();
 
         return true;
     }

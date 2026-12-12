@@ -3,7 +3,7 @@
 #ifdef _WIN32
 #include <vgui_controls/PropertySheet.h>
 
-#include "CompetitivePage.h"
+#include "ProfilePage.h"
 #include "strings.h"
 #endif
 
@@ -14,7 +14,7 @@ namespace competitive16
 #ifdef _WIN32
         RegisterStrings();
 
-        tabs->AddPage(new CompetitivePage(parent), "#Competitive16_Tab");
+        tabs->AddPage(new ProfilePage(parent, tabs), "#Competitive16_Tab");
 #endif
     }
 } // namespace competitive16

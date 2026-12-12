@@ -21,7 +21,11 @@ if (WIN32)
     add_subdirectory(net)
 
     target_sources(gameui PRIVATE
-            ui/src/CompetitivePage.cpp
+            ui/src/CompetitiveClient.cpp
+            ui/src/MapTile.cpp
+            ui/src/ModePage.cpp
+            ui/src/ProfilePage.cpp
+            ui/src/TabPage.cpp
             ui/src/strings.cpp
     )
     target_link_libraries(gameui PRIVATE competitive16::net)

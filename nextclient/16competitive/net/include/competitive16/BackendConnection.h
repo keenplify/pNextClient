@@ -6,6 +6,8 @@
 #include <string_view>
 #include <vector>
 
+#include <competitive16/image.h>
+
 namespace competitive16
 {
     struct HttpRequest
@@ -19,6 +21,9 @@ namespace competitive16
 
         // The session token for an account request; empty for none.
         std::string bearer;
+
+        // Not 0 for a picture: the answer is decoded and scaled to fit this many pixels a side.
+        int image_max_side{};
     };
 
     struct HttpResult
@@ -26,7 +31,12 @@ namespace competitive16
         // False when no answer arrived: no network, a timeout, an answer over the size limit.
         bool completed{};
         int status{};
+
+        // Empty for a picture request.
         std::string body;
+
+        // The decoded picture of a picture request; empty when it could not be decoded.
+        Image image;
     };
 
     struct SocketEvent
