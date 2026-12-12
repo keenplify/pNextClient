@@ -26,7 +26,8 @@ namespace competitive16
     {
         std::string id;
 
-        // The community's own name for the mode, or the id when it has none.
+        // The community's own name for the mode, or the id when it has none. Free-for-all's winter
+        // pool is a mode of its own here, with the same id and the name "Winter FFA".
         std::string name;
         std::vector<QueueMap> maps;
     };

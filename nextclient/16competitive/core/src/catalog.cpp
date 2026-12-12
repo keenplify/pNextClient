@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <iterator>
 #include <utility>
 
 #include <tao/json.hpp>
@@ -30,6 +31,11 @@ namespace competitive16
         constexpr int kMaxPort = 65535;
 
         constexpr std::string_view kLegacyGamePrefix = "cs13";
+
+        // The launcher's own list of the winter pool's maps.
+        constexpr std::string_view kFreeForAllMode = "ffa";
+        constexpr char kWinterPoolName[] = "Winter FFA";
+        constexpr std::string_view kWinterMaps[] = {"cs_office", "aim_glacier", "fy_iceworld2k", "de_dust2_snow"};
         constexpr std::string_view kManualTokenPrefix = "m_";
         constexpr size_t kManualTokenBase62Length = 22;
         constexpr size_t kManualTokenHexLength = 48;
@@ -345,6 +351,28 @@ namespace competitive16
                 if (name != nullptr && IsDisplayName(*name))
                 {
                     mode.name = *name;
+                }
+            }
+
+            // Like the launcher, free-for-all is offered as two pools: the winter maps and the rest.
+            if (mode.id == kFreeForAllMode)
+            {
+                QueueMode winter{mode.id, kWinterPoolName, {}};
+                auto is_winter = [](const QueueMap& map) {
+                    return std::find(std::begin(kWinterMaps), std::end(kWinterMaps), map.id) != std::end(kWinterMaps);
+                };
+
+                std::copy_if(mode.maps.begin(), mode.maps.end(), std::back_inserter(winter.maps), is_winter);
+                std::erase_if(mode.maps, is_winter);
+
+                if (!winter.maps.empty())
+                {
+                    out.push_back(std::move(winter));
+                }
+
+                if (mode.maps.empty())
+                {
+                    continue;
                 }
             }
 

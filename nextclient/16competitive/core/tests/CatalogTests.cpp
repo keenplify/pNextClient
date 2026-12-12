@@ -47,6 +47,23 @@ TEST(Competitive16Catalog, ListsTheModesAWebClientCanPlay)
     EXPECT_TRUE(modes[1].maps[1].for_review);
 }
 
+TEST(Competitive16Catalog, OffersTheWinterPoolApartFromFreeForAll)
+{
+    std::vector<QueueMode> modes;
+    std::string body = R"({"modeOrder":["ffa"],"maps":[{"id":"de_dust2","webModes":["ffa"]},)"
+                       R"({"id":"cs_office","webModes":["ffa"]},{"id":"aim_glacier","webModes":["ffa"]}]})";
+
+    ASSERT_TRUE(DecodeCatalog(body, modes));
+    ASSERT_EQ(modes.size(), 2u);
+    EXPECT_EQ(modes[0].id, "ffa");
+    EXPECT_EQ(modes[0].name, "Winter FFA");
+    EXPECT_EQ(modes[0].maps.size(), 2u);
+    EXPECT_EQ(modes[1].id, "ffa");
+    EXPECT_EQ(modes[1].name, "ffa");
+    ASSERT_EQ(modes[1].maps.size(), 1u);
+    EXPECT_EQ(modes[1].maps[0].id, "de_dust2");
+}
+
 TEST(Competitive16Catalog, RejectsAMalformedCatalog)
 {
     std::vector<QueueMode> modes;
