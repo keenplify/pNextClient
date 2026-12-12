@@ -8,11 +8,14 @@
 
 #include "local_previews.h"
 #include "strings.h"
+#include "web_browser.h"
 
 namespace competitive16
 {
     namespace
     {
+        constexpr std::chrono::seconds kSocialPollInterval{2};
+
         constexpr char kSocketPath[] = "/matchmaking/ws";
 
         constexpr std::chrono::seconds kPingInterval{20};
@@ -51,6 +54,7 @@ namespace competitive16
         }
 
         HandleSocketEvents();
+        PollSocial(Clock::now());
 
         for (const std::string& message : session_.TakeOutgoing())
         {
@@ -167,7 +171,7 @@ namespace competitive16
     bool CompetitiveClient::Register(const std::string& username, const std::string& email,
         const std::string& password)
     {
-        if (request_ != Request::None || !token_.empty())
+        if (request_ != Request::None || !token_.empty() || social_step_ != SocialStep::None)
         {
             return false;
         }
@@ -195,6 +199,200 @@ namespace competitive16
         UpdateStatus();
 
         return true;
+    }
+
+    bool CompetitiveClient::SignInWith(const char* provider)
+    {
+        if (request_ != Request::None || !token_.empty() || social_step_ != SocialStep::None ||
+            !connection_.Send(HttpRequest{"POST", kSocialStartPath, EncodeSocialStart(provider), {}}))
+        {
+            return false;
+        }
+
+        request_ = Request::SocialStart;
+        social_step_ = SocialStep::Starting;
+        notice_ = Text("Competitive16_StatusSocialStarting");
+        UpdateStatus();
+
+        return true;
+    }
+
+    bool CompetitiveClient::SubmitSocialEmail(const std::string& email)
+    {
+        if (social_step_ != SocialStep::NeedEmail || request_ != Request::None)
+        {
+            return false;
+        }
+
+        if (!IsValidEmail(email))
+        {
+            SetNotice("Competitive16_ErrorEmail");
+
+            return false;
+        }
+
+        if (!connection_.Send(HttpRequest{"POST", kSocialEmailPath, EncodeSocialEmail(poll_token_, email), {}}))
+        {
+            return false;
+        }
+
+        request_ = Request::SocialEmail;
+
+        return true;
+    }
+
+    bool CompetitiveClient::SubmitSocialPassword(const std::string& password)
+    {
+        if (social_step_ != SocialStep::NeedPassword || request_ != Request::None)
+        {
+            return false;
+        }
+
+        if (!IsValidPassword(password))
+        {
+            SetNotice("Competitive16_ErrorPassword");
+
+            return false;
+        }
+
+        if (!connection_.Send(
+                HttpRequest{"POST", kSocialPasswordPath, EncodeSocialPassword(poll_token_, password), {}}))
+        {
+            return false;
+        }
+
+        request_ = Request::SocialPassword;
+
+        return true;
+    }
+
+    void CompetitiveClient::CancelSocial()
+    {
+        // An answer still on its way is dropped when it arrives.
+        social_step_ = SocialStep::None;
+        poll_token_.clear();
+        notice_.clear();
+        UpdateStatus();
+    }
+
+    CompetitiveClient::SocialStep CompetitiveClient::social_step() const
+    {
+        return social_step_;
+    }
+
+    void CompetitiveClient::PollSocial(Clock::time_point now)
+    {
+        if (social_step_ != SocialStep::Browser || request_ != Request::None || connection_.is_requesting() ||
+            now < next_poll_)
+        {
+            return;
+        }
+
+        if (connection_.Send(HttpRequest{"POST", kSocialPollPath, EncodeSocialPoll(poll_token_), {}}))
+        {
+            request_ = Request::SocialPoll;
+        }
+    }
+
+    void CompetitiveClient::HandleSocialResult(Request request, const HttpResult& result)
+    {
+        // Cancelled, or signed in another way, while the request was on its way.
+        if (social_step_ == SocialStep::None || !token_.empty())
+        {
+            return;
+        }
+
+        auto fail = [this](const char* token) {
+            social_step_ = SocialStep::None;
+            poll_token_.clear();
+            notice_ = Text(token);
+        };
+
+        next_poll_ = Clock::now() + kSocialPollInterval;
+
+        if (request == Request::SocialStart)
+        {
+            SocialStart start = result.completed ? DecodeSocialStart(result.status, result.body) : SocialStart{};
+
+            if (!start.ok)
+            {
+                fail(result.completed ? "Competitive16_ErrorSocial" : "Competitive16_ErrorUnreachable");
+
+                return;
+            }
+
+            poll_token_ = start.poll_token;
+            social_step_ = SocialStep::Browser;
+            notice_ = Text("Competitive16_StatusSocialBrowser");
+            OpenInBrowser(start.authorization_url);
+
+            return;
+        }
+
+        // A request that did not get through is simply asked again.
+        if (!result.completed)
+        {
+            if (request != Request::SocialPoll)
+            {
+                notice_ = Text("Competitive16_ErrorUnreachable");
+            }
+
+            return;
+        }
+
+        if (request == Request::SocialEmail)
+        {
+            if (result.status == 200)
+            {
+                social_step_ = SocialStep::Browser;
+                notice_ = Text("Competitive16_StatusSigningIn");
+            }
+            else
+            {
+                notice_ = Text("Competitive16_ErrorEmailTaken");
+            }
+
+            return;
+        }
+
+        SocialPoll poll = request == Request::SocialPoll ? DecodeSocialPoll(result.status, result.body) : SocialPoll{};
+
+        if (request == Request::SocialPassword)
+        {
+            poll.session = DecodeSignInResponse(result.status, result.body);
+            poll.state = poll.session.ok ? SocialState::SignedIn : SocialState::Failed;
+
+            // A wrong password can be entered again.
+            if (!poll.session.ok && poll.session.error_code == "INVALID_CREDENTIALS")
+            {
+                notice_ = Text("Competitive16_ErrorCredentials");
+
+                return;
+            }
+        }
+
+        if (poll.state == SocialState::NeedEmail)
+        {
+            social_step_ = SocialStep::NeedEmail;
+            notice_ = Text("Competitive16_SocialNeedEmail");
+        }
+        else if (poll.state == SocialState::NeedPassword)
+        {
+            social_step_ = SocialStep::NeedPassword;
+            notice_ = Text("Competitive16_SocialNeedPassword");
+        }
+        else if (poll.state == SocialState::SignedIn)
+        {
+            social_step_ = SocialStep::None;
+            poll_token_.clear();
+            notice_.clear();
+            SaveSessionToken(poll.session.token);
+            StartSession(poll.session.token);
+        }
+        else if (poll.state == SocialState::Failed)
+        {
+            fail("Competitive16_ErrorSocial");
+        }
     }
 
     void CompetitiveClient::SignOut()
@@ -262,6 +460,12 @@ namespace competitive16
         if (request_ == Request::SignIn)
         {
             return Account::SigningIn;
+        }
+
+        // A sign-in in the browser shows its own messages.
+        if (social_step_ != SocialStep::None && token_.empty())
+        {
+            return Account::SignedOut;
         }
 
         if (token_.empty())
@@ -448,7 +652,12 @@ namespace competitive16
 
         request_ = Request::None;
 
-        if (request == Request::SignIn)
+        if (request == Request::SocialStart || request == Request::SocialPoll || request == Request::SocialEmail ||
+            request == Request::SocialPassword)
+        {
+            HandleSocialResult(request, result);
+        }
+        else if (request == Request::SignIn)
         {
             HandleSignInResult(result);
         }

@@ -24,6 +24,18 @@ namespace competitive16
             Online,
         };
 
+        // Where a sign-in with Steam or Discord stands.
+        enum class SocialStep
+        {
+            None,
+            Starting,
+
+            // The player is signing in in the browser.
+            Browser,
+            NeedEmail,
+            NeedPassword,
+        };
+
     private:
         using Clock = std::chrono::steady_clock;
 
@@ -33,6 +45,10 @@ namespace competitive16
             None,
             SignIn,
             SignOut,
+            SocialStart,
+            SocialPoll,
+            SocialEmail,
+            SocialPassword,
             Profile,
             Catalog,
             Regions,
@@ -50,6 +66,10 @@ namespace competitive16
         bool socket_opening_{};
         Clock::time_point next_ping_{};
         Clock::time_point next_reconnect_{};
+
+        SocialStep social_step_ = SocialStep::None;
+        std::string poll_token_;
+        Clock::time_point next_poll_{};
 
         Profile profile_;
         bool profile_loaded_{};
@@ -99,6 +119,13 @@ namespace competitive16
         bool SignIn(const std::string& username, const std::string& password);
         bool Register(const std::string& username, const std::string& email, const std::string& password);
         void SignOut();
+
+        // Signs in with "steam" or "discord": the player's browser opens and this client waits.
+        bool SignInWith(const char* provider);
+        bool SubmitSocialEmail(const std::string& email);
+        bool SubmitSocialPassword(const std::string& password);
+        void CancelSocial();
+        SocialStep social_step() const;
 
         bool FindGame(size_t mode_index, std::vector<std::string> map_ids);
         void CancelSearch();
@@ -152,6 +179,8 @@ namespace competitive16
         void OpenSocket();
         void HandleHttpResult(HttpResult& result);
         void HandleSignInResult(const HttpResult& result);
+        void HandleSocialResult(Request request, const HttpResult& result);
+        void PollSocial(Clock::time_point now);
         void HandleMatchServerResult(const HttpResult& result);
         void HandleSocketEvents();
         void SendPendingRequests(Clock::time_point now);

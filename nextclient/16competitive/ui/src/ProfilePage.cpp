@@ -209,6 +209,9 @@ namespace competitive16
         password_ = new vgui2::TextEntry(this, "Password");
         submit_ = new vgui2::Button(this, "Submit", "#Competitive16_SignIn", this, "Submit");
         switch_form_ = new vgui2::Button(this, "SwitchForm", "#Competitive16_NewAccount", this, "SwitchForm");
+        steam_ = new vgui2::Button(this, "Steam", "#Competitive16_SignInSteam", this, "Steam");
+        discord_ = new vgui2::Button(this, "Discord", "#Competitive16_SignInDiscord", this, "Discord");
+        cancel_ = new vgui2::Button(this, "Cancel", "#Competitive16_Cancel", this, "Cancel");
         account_ = new vgui2::Label(this, "Account", "");
         sign_out_ = new vgui2::Button(this, "SignOut", "#Competitive16_SignOut", this, "SignOut");
 
@@ -250,6 +253,8 @@ namespace competitive16
         password_->SetTabPosition(3);
         submit_->SetTabPosition(4);
         switch_form_->SetTabPosition(5);
+        steam_->SetTabPosition(6);
+        discord_->SetTabPosition(7);
 
         for (vgui2::TextEntry* entry : {username_, email_, password_})
         {
@@ -274,24 +279,46 @@ namespace competitive16
         int field_x = kMargin + kLabelWidth;
         int y = kMargin;
 
-        // The forms and the profile share the page; only one of them is visible.
-        username_label_->SetBounds(kMargin, y, kLabelWidth, kRowHeight);
-        username_->SetBounds(field_x, y, kFieldWidth, kRowHeight);
-        y += row;
+        // The forms and the profile share the page; only one of them is visible. The rows of the
+        // form in use stand one under the other.
+        CompetitiveClient::SocialStep step = client_.social_step();
+        bool plain = step == CompetitiveClient::SocialStep::None;
+        bool wants_email = plain ? registering_ : step == CompetitiveClient::SocialStep::NeedEmail;
+        bool wants_password = plain || step == CompetitiveClient::SocialStep::NeedPassword;
 
-        if (registering_)
+        if (plain)
+        {
+            username_label_->SetBounds(kMargin, y, kLabelWidth, kRowHeight);
+            username_->SetBounds(field_x, y, kFieldWidth, kRowHeight);
+            y += row;
+        }
+
+        if (wants_email)
         {
             email_label_->SetBounds(kMargin, y, kLabelWidth, kRowHeight);
             email_->SetBounds(field_x, y, kFieldWidth, kRowHeight);
             y += row;
         }
 
-        password_label_->SetBounds(kMargin, y, kLabelWidth, kRowHeight);
-        password_->SetBounds(field_x, y, kFieldWidth, kRowHeight);
-        y += row;
-        submit_->SetBounds(field_x, y, kButtonWidth, kRowHeight);
-        y += row;
+        if (wants_password)
+        {
+            password_label_->SetBounds(kMargin, y, kLabelWidth, kRowHeight);
+            password_->SetBounds(field_x, y, kFieldWidth, kRowHeight);
+            y += row;
+        }
+
+        if (wants_email || wants_password)
+        {
+            submit_->SetBounds(field_x, y, kButtonWidth, kRowHeight);
+            y += row;
+        }
+
+        cancel_->SetBounds(field_x, y, kButtonWidth, kRowHeight);
         switch_form_->SetBounds(field_x, y, kSwitchWidth, kRowHeight);
+        y += row + kRowGap;
+        steam_->SetBounds(field_x, y, kSwitchWidth, kRowHeight);
+        y += row;
+        discord_->SetBounds(field_x, y, kSwitchWidth, kRowHeight);
 
         account_->SetBounds(kMargin, kMargin, std::max(content_wide - kButtonWidth - kRowGap, 0), kRowHeight);
         sign_out_->SetBounds(wide - kMargin - kButtonWidth, kMargin, kButtonWidth, kRowHeight);
@@ -349,6 +376,14 @@ namespace competitive16
             registering_ = !registering_;
             UpdateView();
         }
+        else if (name == "Steam" || name == "Discord")
+        {
+            client_.SignInWith(name == "Steam" ? "steam" : "discord");
+        }
+        else if (name == "Cancel")
+        {
+            client_.CancelSocial();
+        }
         else if (name == "SignOut")
         {
             client_.SignOut();
@@ -392,8 +427,22 @@ namespace competitive16
     {
         std::string username = ReadEntry(username_, kUsernameBufferSize);
         std::string password = ReadEntry(password_, kPasswordBufferSize);
-        bool sent = registering_ ? client_.Register(username, ReadEntry(email_, kEmailBufferSize), password)
-                                 : client_.SignIn(username, password);
+        CompetitiveClient::SocialStep step = client_.social_step();
+        bool sent = false;
+
+        if (step == CompetitiveClient::SocialStep::NeedEmail)
+        {
+            client_.SubmitSocialEmail(ReadEntry(email_, kEmailBufferSize));
+        }
+        else if (step == CompetitiveClient::SocialStep::NeedPassword)
+        {
+            sent = client_.SubmitSocialPassword(password);
+        }
+        else if (step == CompetitiveClient::SocialStep::None)
+        {
+            sent = registering_ ? client_.Register(username, ReadEntry(email_, kEmailBufferSize), password)
+                                : client_.SignIn(username, password);
+        }
 
         if (sent)
         {
@@ -544,25 +593,36 @@ namespace competitive16
         int figures = profile.mmr + profile.level + profile.wins + profile.losses + profile.kills + profile.deaths +
                       profile.assists + (int)profile.recent_matches.size();
 
-        if (!view_shown_ || account != shown_account_ || registering_ != shown_registering_ ||
+        CompetitiveClient::SocialStep step = client_.social_step();
+        bool plain = step == CompetitiveClient::SocialStep::None;
+        bool wants_email = plain ? registering_ : step == CompetitiveClient::SocialStep::NeedEmail;
+        bool wants_password = plain || step == CompetitiveClient::SocialStep::NeedPassword;
+
+        if (!view_shown_ || account != shown_account_ || registering_ != shown_registering_ || step != shown_step_ ||
             profile.username != shown_username_ || figures != shown_figures_)
         {
             view_shown_ = true;
             shown_account_ = account;
             shown_registering_ = registering_;
+            shown_step_ = step;
             shown_username_ = profile.username;
             shown_figures_ = figures;
 
-            username_label_->SetVisible(signed_out);
-            username_->SetVisible(signed_out);
-            email_label_->SetVisible(signed_out && registering_);
-            email_->SetVisible(signed_out && registering_);
-            password_label_->SetVisible(signed_out);
-            password_->SetVisible(signed_out);
-            submit_->SetVisible(signed_out);
+            username_label_->SetVisible(signed_out && plain);
+            username_->SetVisible(signed_out && plain);
+            email_label_->SetVisible(signed_out && wants_email);
+            email_->SetVisible(signed_out && wants_email);
+            password_label_->SetVisible(signed_out && wants_password);
+            password_->SetVisible(signed_out && wants_password);
+            submit_->SetVisible(signed_out && (wants_email || wants_password));
             submit_->SetEnabled(account == CompetitiveClient::Account::SignedOut);
-            submit_->SetText(registering_ ? "#Competitive16_CreateAccount" : "#Competitive16_SignIn");
-            switch_form_->SetVisible(signed_out);
+            submit_->SetText(!plain ? "#Competitive16_Continue"
+                             : registering_ ? "#Competitive16_CreateAccount"
+                                            : "#Competitive16_SignIn");
+            switch_form_->SetVisible(signed_out && plain);
+            steam_->SetVisible(signed_out && plain);
+            discord_->SetVisible(signed_out && plain);
+            cancel_->SetVisible(signed_out && !plain);
             switch_form_->SetText(registering_ ? "#Competitive16_HaveAccount" : "#Competitive16_NewAccount");
             account_->SetVisible(online);
             sign_out_->SetVisible(!signed_out);

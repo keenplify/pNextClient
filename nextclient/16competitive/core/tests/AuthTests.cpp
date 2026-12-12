@@ -59,6 +59,49 @@ TEST(Competitive16Auth, ReadsTheBackendsError)
     EXPECT_EQ(response.error_message, "Invalid username or password");
 }
 
+TEST(Competitive16Auth, ReadsAStartedSocialSignIn)
+{
+    std::string token(43, 'a');
+    SocialStart start = DecodeSocialStart(
+        200, R"({"authorizationUrl":"https://steamcommunity.com/openid/login?x=1&y=%2F","pollToken":")" + token + R"("})");
+
+    EXPECT_TRUE(start.ok);
+    EXPECT_EQ(start.authorization_url, "https://steamcommunity.com/openid/login?x=1&y=%2F");
+    EXPECT_EQ(start.poll_token, token);
+    EXPECT_EQ(EncodeSocialStart("steam"), R"({"client":"web","provider":"steam"})");
+}
+
+TEST(Competitive16Auth, RefusesAnAddressThatIsNotAPlainHttpsOne)
+{
+    std::string token(43, 'a');
+
+    // Each is a JSON string: another scheme, a file, a space, a quote, nothing after the scheme, a bare name.
+    for (const char* url : {R"("http://example.com/")", R"("file:///C:/Windows/System32/calc.exe")", R"("https://a b/")",
+             R"("https://example.com/\" & calc")", R"("https://")", R"("calc.exe")"})
+    {
+        std::string body = std::string(R"({"authorizationUrl":)") + url + R"(,"pollToken":")" + token + R"("})";
+
+        EXPECT_FALSE(DecodeSocialStart(200, body).ok) << url;
+    }
+
+    EXPECT_FALSE(DecodeSocialStart(200, R"({"authorizationUrl":"https://example.com/","pollToken":"short"})").ok);
+    EXPECT_FALSE(DecodeSocialStart(429, R"({"error":"TOO_MANY_ATTEMPTS"})").ok);
+}
+
+TEST(Competitive16Auth, ReadsTheStateOfASocialSignIn)
+{
+    std::string session = R"({"token":")" + std::string(40, 't') + R"("})";
+
+    EXPECT_EQ(DecodeSocialPoll(202, R"({"pending":true})").state, SocialState::Pending);
+    EXPECT_EQ(DecodeSocialPoll(202, R"({"pending":true,"requiresEmail":false})").state, SocialState::Pending);
+    EXPECT_EQ(DecodeSocialPoll(202, R"({"pending":true,"requiresEmail":true})").state, SocialState::NeedEmail);
+    EXPECT_EQ(DecodeSocialPoll(202, R"({"pending":true,"requiresPassword":true,"email":"a@b.c"})").state,
+        SocialState::NeedPassword);
+    EXPECT_EQ(DecodeSocialPoll(200, session).state, SocialState::SignedIn);
+    EXPECT_EQ(DecodeSocialPoll(401, R"({"error":"SOCIAL_LOGIN_FAILED","message":"x"})").state, SocialState::Failed);
+    EXPECT_EQ(DecodeSocialPoll(202, "nonsense").state, SocialState::Failed);
+}
+
 TEST(Competitive16Auth, CallsAnythingElseMalformed)
 {
     EXPECT_EQ(DecodeSignInResponse(200, "<html>").error_code, "MALFORMED");

@@ -31,6 +31,7 @@ if (WIN32)
             ui/src/ProfilePage.cpp
             ui/src/TabPage.cpp
             ui/src/strings.cpp
+            ui/src/web_browser.cpp
     )
     target_link_libraries(gameui PRIVATE competitive16::net)
 endif ()

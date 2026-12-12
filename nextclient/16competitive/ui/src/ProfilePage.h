@@ -49,6 +49,7 @@ namespace competitive16
         // What the controls currently show, to update them only on a change.
         bool view_shown_{};
         bool shown_registering_{};
+        CompetitiveClient::SocialStep shown_step_ = CompetitiveClient::SocialStep::None;
         CompetitiveClient::Account shown_account_ = CompetitiveClient::Account::SignedOut;
         std::string shown_username_;
         int shown_figures_ = -1;
@@ -63,6 +64,9 @@ namespace competitive16
         vgui2::TextEntry* password_{};
         vgui2::Button* submit_{};
         vgui2::Button* switch_form_{};
+        vgui2::Button* steam_{};
+        vgui2::Button* discord_{};
+        vgui2::Button* cancel_{};
         vgui2::Label* account_{};
         vgui2::Button* sign_out_{};
         std::vector<Stat> stats_;
