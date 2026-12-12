@@ -6,6 +6,7 @@ find_package(taocpp-json CONFIG REQUIRED)
 # The matchmaking protocol and the queue's state. Nothing here depends on the engine, VGUI or a
 # network library, so it all tests without them.
 add_library(${PROJECT_NAME} STATIC
+        src/auth.cpp
         src/messages.cpp
         src/QueueSession.cpp
 )

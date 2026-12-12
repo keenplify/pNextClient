@@ -1,3 +1,28 @@
 # The 1.6 Competitive integration. It exists only in this fork and is never offered upstream,
 # so it stays in this directory and reaches the upstream modules through as few lines as possible.
+set(CMAKE_CXX_STANDARD 23)
+
 add_subdirectory(core)
+
+if (NOT TARGET gameui)
+    return()
+endif ()
+
+# The tab is compiled into gameui instead of a library of its own: a server browser tab has to
+# implement gameui's tab interface, which only gameui's own include paths and dependencies provide.
+target_sources(gameui PRIVATE
+        ui/src/server_browser_tab.cpp
+)
+target_include_directories(gameui PRIVATE ui/include)
+target_link_libraries(gameui PRIVATE competitive16::core)
+
+# The connection uses WinHTTP and the Windows credential store, so the tab is Windows only for now.
+if (WIN32)
+    add_subdirectory(net)
+
+    target_sources(gameui PRIVATE
+            ui/src/CompetitivePage.cpp
+            ui/src/strings.cpp
+    )
+    target_link_libraries(gameui PRIVATE competitive16::net)
+endif ()

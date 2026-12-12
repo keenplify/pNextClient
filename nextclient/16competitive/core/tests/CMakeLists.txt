@@ -5,6 +5,7 @@ find_package(GTest CONFIG REQUIRED)
 include(GoogleTest)
 
 add_executable(${TARGET_NAME}
+        AuthTests.cpp
         MessagesTests.cpp
         QueueSessionTests.cpp
 )

@@ -1,5 +1,6 @@
 
 #include <cstdio>
+#include <competitive16/server_browser_tab.h>
 #include <cstring>
 #include <cstdarg>
 #include <cassert>
@@ -106,6 +107,7 @@ CServerBrowserDialog::CServerBrowserDialog(vgui2::Panel *parent) : Frame(parent,
     m_pTabPanel->AddPage(m_pLanGames, "#ServerBrowser_LanTab");
     if (m_pFriendsGames)
         m_pTabPanel->AddPage(m_pFriendsGames, "#ServerBrowser_FriendsTab");
+    competitive16::AddServerBrowserTab(m_pTabPanel, this);
     m_pTabPanel->AddActionSignalTarget(this);
 
     m_pStatusLabel = new Label(this, "StatusLabel", "");

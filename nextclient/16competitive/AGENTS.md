@@ -4,15 +4,17 @@ The in-game side of 1.6 Competitive: signing in, queueing and connecting to a ma
 
 ## Keep it apart from upstream
 
-`main` is merged with upstream regularly, so everything of this feature lives in this directory. Do not add its code, strings or layouts to an upstream file. The whole contact with upstream is a few single lines: `add_subdirectory(nextclient/16competitive)` in the root `CMakeLists.txt`, and later one link line in `gameui` and the tab's registration in `ServerBrowserDialog.cpp`. Keep each of them one line that can be re-added after a conflict.
+`main` is merged with upstream regularly, so everything of this feature lives in this directory. Do not add its code, strings or layouts to an upstream file. The whole contact with upstream is three single lines: `add_subdirectory(nextclient/16competitive)` after `gameui` in the root `CMakeLists.txt`, and in `ServerBrowserDialog.cpp` the include of `competitive16/server_browser_tab.h` and the `competitive16::AddServerBrowserTab` call. Keep each of them one line that can be re-added after a conflict. This directory's `CMakeLists.txt` adds the tab's sources to the `gameui` target itself, so `gameui`'s own build file stays untouched.
 
-Translations go in this feature's own `16competitive_<language>.txt` resource files, not in `nextclient_<language>.txt`.
+The tab's texts are tables in `ui/src/strings.cpp`, registered with VGUI's localization at run time under `#Competitive16_` tokens. Do not add them to `nextclient_<language>.txt` or another upstream resource file, and lay the controls out in code instead of a `.res` file under `assets/`.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `core` | `competitive16::core`: the matchmaking socket's messages and the queue's state. No engine, VGUI or network dependency. |
+| `core` | `competitive16::core`: the account requests, the matchmaking socket's messages and the queue's state. No engine, VGUI or network dependency. |
+| `net` | `competitive16::net`: HTTPS requests, the WebSocket and the saved session token. Windows only (WinHTTP, the Windows credential store); it adds no dependency. |
+| `ui` | The server browser tab. Compiled into `gameui`, because the browser treats every tab as a server list (`IGameList`) and that interface needs `gameui`'s include paths. |
 
 ## Rules
 
@@ -20,6 +22,7 @@ Translations go in this feature's own `16competitive_<language>.txt` resource fi
 - Treat every backend message as untrusted. A host, port, password or join token reaches the engine only after `IsSafeConnectValue` accepted it, and is passed unchanged: never strip or replace characters in a received credential.
 - Never print or log a session token, a server password or a join token, and never write one to a file the game or the player reads. `QueueSession` hands the connect details out once and keeps no copy.
 - Never read or write `config.cfg`.
+- `BackendConnection` runs its work on its own threads and hands results to whoever polls it. Touch VGUI and the engine only from the page's `OnTick`, never from a worker thread, and keep every queue between them bounded.
 - The client reports itself as `web`, the backend's kind for a player without the launcher-installed module. Change it only together with the backend.
 
 ## Verification
