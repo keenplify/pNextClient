@@ -1,0 +1,7 @@
+// The pictures of the stock maps, which the backend has none for. The launcher carries the same ones.
+de_dust RCDATA "de_dust.jpg"
+de_dust2 RCDATA "de_dust2.jpg"
+de_inferno RCDATA "de_inferno.jpg"
+de_nuke RCDATA "de_nuke.jpg"
+cs_italy RCDATA "cs_italy.jpg"
+cs_assault RCDATA "cs_assault.jpg"

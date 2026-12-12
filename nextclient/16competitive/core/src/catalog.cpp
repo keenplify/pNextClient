@@ -280,8 +280,11 @@ namespace competitive16
                 const std::string* name = FindString(map, "displayName");
                 const std::string* preview = FindString(map, "previewUrl");
 
+                const tao::json::value* review = map.find("feedbackEnabled");
+
                 result.push_back(QueueMap{*id, name != nullptr && IsDisplayName(*name) ? *name : *id,
-                    preview != nullptr ? PreviewPath(*preview) : std::string()});
+                    preview != nullptr ? PreviewPath(*preview) : std::string(),
+                    review != nullptr && review->is_boolean() && review->get_boolean()});
             }
 
             return result;

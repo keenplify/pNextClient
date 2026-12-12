@@ -21,8 +21,10 @@ if (WIN32)
     add_subdirectory(net)
 
     target_sources(gameui PRIVATE
+            ui/previews/previews.rc
             ui/src/CompetitiveClient.cpp
             ui/src/MapTile.cpp
+            ui/src/local_previews.cpp
             ui/src/ModePage.cpp
             ui/src/ProfilePage.cpp
             ui/src/TabPage.cpp

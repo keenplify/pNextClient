@@ -17,6 +17,9 @@ namespace competitive16
 
         // The path of the map's picture on the backend's own host; empty when it has none there.
         std::string preview_path;
+
+        // The map is in the pool on trial; the launcher lists such maps apart.
+        bool for_review{};
     };
 
     struct QueueMode

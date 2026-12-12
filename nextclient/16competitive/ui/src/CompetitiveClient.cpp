@@ -6,6 +6,7 @@
 #include <competitive16/auth.h>
 #include <competitive16/session_store.h>
 
+#include "local_previews.h"
 #include "strings.h"
 
 namespace competitive16
@@ -19,7 +20,7 @@ namespace competitive16
         constexpr std::chrono::seconds kRetryDelay{10};
 
         // A map tile is drawn smaller than this.
-        constexpr int kImageMaxSide = 320;
+        constexpr int kImageMaxSide = 480;
         constexpr size_t kMaxImages = 64;
         constexpr size_t kMaxNoticeLength = 160;
 
@@ -291,11 +292,23 @@ namespace competitive16
         UpdateStatus();
     }
 
-    const Image* CompetitiveClient::FindImage(const std::string& path) const
+    const Image* CompetitiveClient::FindImage(const QueueMap& map)
     {
-        auto found = images_.find(path);
+        if (!map.preview_path.empty())
+        {
+            auto found = images_.find(map.preview_path);
 
-        return found != images_.end() && !found->second.rgba.empty() ? &found->second : nullptr;
+            return found != images_.end() && !found->second.rgba.empty() ? &found->second : nullptr;
+        }
+
+        auto [found, added] = local_images_.try_emplace(map.id);
+
+        if (added)
+        {
+            LoadLocalPreview(map.id, kImageMaxSide, found->second);
+        }
+
+        return !found->second.rgba.empty() ? &found->second : nullptr;
     }
 
     void CompetitiveClient::StartSession(const std::string& token)

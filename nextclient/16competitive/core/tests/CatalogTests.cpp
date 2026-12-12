@@ -29,7 +29,7 @@ TEST(Competitive16Catalog, ListsTheModesAWebClientCanPlay)
     std::string body =
         R"({"modeOrder":["ffa","5v5","unrated","cs13_3v3","empty"],"modeNames":{"unrated":"RACE TO 13"},"maps":[)"
         R"({"id":"de_dust2","displayName":"Dust II","game":"cs16","supportedModes":["5v5","unrated","ffa"],"webModes":["unrated","ffa"]},)"
-        R"({"id":"de_nuke","game":"cs16","webModes":["unrated"]},)"
+        R"({"id":"de_nuke","game":"cs16","webModes":["unrated"],"feedbackEnabled":true},)"
         R"({"id":"de_old","game":"cs13","webModes":["unrated","cs13_3v3"]}]})";
 
     ASSERT_TRUE(DecodeCatalog(body, modes));
@@ -43,6 +43,8 @@ TEST(Competitive16Catalog, ListsTheModesAWebClientCanPlay)
     ASSERT_EQ(modes[1].maps.size(), 2u);
     EXPECT_EQ(modes[1].maps[1].id, "de_nuke");
     EXPECT_EQ(modes[1].maps[1].name, "de_nuke");
+    EXPECT_FALSE(modes[1].maps[0].for_review);
+    EXPECT_TRUE(modes[1].maps[1].for_review);
 }
 
 TEST(Competitive16Catalog, RejectsAMalformedCatalog)

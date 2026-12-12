@@ -38,6 +38,8 @@ namespace competitive16
             {"Competitive16_StatusJoiningServer", L"Joining the match server..."},
             {"Competitive16_MapPool", L"MAP POOL"},
             {"Competitive16_Selected", L"selected"},
+            {"Competitive16_RegularMaps", L"REGULAR MAPS"},
+            {"Competitive16_ReviewMaps", L"FOR REVIEW"},
             {"Competitive16_Region", L"PREFERRED REGION"},
             {"Competitive16_RegionAutomatic", L"Automatic"},
             {"Competitive16_Region_sea", L"Singapore"},

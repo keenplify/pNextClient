@@ -18,7 +18,7 @@ namespace competitive16
     {
         DECLARE_CLASS_SIMPLE(MapTile, vgui2::Panel);
 
-        const CompetitiveClient& client_;
+        CompetitiveClient& client_;
         QueueMap map_;
         std::wstring name_;
         std::wstring id_;
@@ -32,10 +32,11 @@ namespace competitive16
         int texture_id_ = -1;
 
     public:
-        MapTile(vgui2::Panel* parent, const char* name, const CompetitiveClient& client, const QueueMap& map);
+        MapTile(vgui2::Panel* parent, const char* name, CompetitiveClient& client, const QueueMap& map);
         ~MapTile() override;
 
         const std::string& map_id() const;
+        bool for_review() const;
         bool is_selected() const;
 
         void ApplySchemeSettings(vgui2::IScheme* scheme) override;

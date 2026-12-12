@@ -69,6 +69,9 @@ namespace competitive16
 
         // Map pictures by path; an empty picture marks one that could not be loaded.
         std::map<std::string, Image> images_;
+
+        // The carried pictures by map id, decoded on first use.
+        std::map<std::string, Image> local_images_;
         std::string image_path_;
 
         // The mode searched for, or -1.
@@ -117,8 +120,9 @@ namespace competitive16
         const std::wstring& status() const;
         void SetNotice(const char* token);
 
-        // Null until the picture has arrived, and for one that could not be loaded.
-        const Image* FindImage(const std::string& path) const;
+        // The map's picture: the backend's, or the one this module carries for a stock map. Null
+        // until it has arrived, and for a map without one.
+        const Image* FindImage(const QueueMap& map);
 
     private:
         void StartSession(const std::string& token);

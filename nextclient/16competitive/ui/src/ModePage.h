@@ -33,13 +33,17 @@ namespace competitive16
 
         vgui2::Label* pool_label_{};
         vgui2::Label* selected_label_{};
+        vgui2::Label* regular_label_{};
+        vgui2::Label* review_label_{};
         vgui2::Label* region_label_{};
         vgui2::ComboBox* region_{};
         vgui2::Label* status_{};
         vgui2::Button* find_{};
         vgui2::Button* accept_{};
         vgui2::Button* decline_{};
+        // The regular maps first, then the ones for review.
         std::vector<MapTile*> tiles_;
+        int review_count_{};
 
     public:
         ModePage(vgui2::Panel* parent, CompetitiveClient& client);

@@ -13,9 +13,9 @@ namespace competitive16
 {
     namespace
     {
-        constexpr int kCheckSize = 16;
+        constexpr int kCheckSize = 18;
         constexpr int kCheckMargin = 6;
-        constexpr int kCheckInset = 4;
+        constexpr int kTickWeight = 3;
         constexpr int kCaptionPadding = 6;
         constexpr int kDeselectedAlpha = 90;
 
@@ -24,7 +24,7 @@ namespace competitive16
         constexpr int kScrimAlpha = 200;
     } // namespace
 
-    MapTile::MapTile(vgui2::Panel* parent, const char* name, const CompetitiveClient& client, const QueueMap& map) :
+    MapTile::MapTile(vgui2::Panel* parent, const char* name, CompetitiveClient& client, const QueueMap& map) :
         BaseClass(parent, name),
         client_(client),
         map_(map),
@@ -50,6 +50,11 @@ namespace competitive16
     const std::string& MapTile::map_id() const
     {
         return map_.id;
+    }
+
+    bool MapTile::for_review() const
+    {
+        return map_.for_review;
     }
 
     bool MapTile::is_selected() const
@@ -116,21 +121,37 @@ namespace competitive16
         DrawCentered(id_, wide, tall - caption + 2 * kCaptionPadding + line, alpha * 2 / 3);
 
         int check_x = wide - kCheckMargin - kCheckSize;
+        int check_y = kCheckMargin;
 
-        surface->DrawSetColor(0, 0, 0, 170);
-        surface->DrawFilledRect(check_x, kCheckMargin, check_x + kCheckSize, kCheckMargin + kCheckSize);
-        surface->DrawSetColor(220, 220, 200, 255);
-        surface->DrawOutlinedRect(check_x, kCheckMargin, check_x + kCheckSize, kCheckMargin + kCheckSize);
+        surface->DrawSetColor(0, 0, 0, 160);
+        surface->DrawFilledRect(check_x, check_y, check_x + kCheckSize, check_y + kCheckSize);
+        surface->DrawSetColor(255, 255, 255, 180);
+        surface->DrawOutlinedRect(check_x, check_y, check_x + kCheckSize, check_y + kCheckSize);
 
         if (selected_)
         {
-            surface->DrawSetColor(232, 200, 80, 255);
-            surface->DrawFilledRect(check_x + kCheckInset, kCheckMargin + kCheckInset,
-                check_x + kCheckSize - kCheckInset, kCheckMargin + kCheckSize - kCheckInset);
+            // A tick of two strokes, each drawn three lines thick.
+            surface->DrawSetColor(255, 255, 255, 255);
+
+            for (int offset = 0; offset < kTickWeight; offset++)
+            {
+                surface->DrawLine(check_x + 4, check_y + 8 + offset, check_x + 7, check_y + 11 + offset);
+                surface->DrawLine(check_x + 7, check_y + 11 + offset, check_x + 13, check_y + 4 + offset);
+            }
         }
 
-        surface->DrawSetColor(0, 0, 0, 255);
-        surface->DrawOutlinedRect(0, 0, wide, tall);
+        // The launcher rings a selected card.
+        if (selected_)
+        {
+            surface->DrawSetColor(125, 211, 252, 255);
+            surface->DrawOutlinedRect(0, 0, wide, tall);
+            surface->DrawOutlinedRect(1, 1, wide - 1, tall - 1);
+        }
+        else
+        {
+            surface->DrawSetColor(255, 255, 255, 50);
+            surface->DrawOutlinedRect(0, 0, wide, tall);
+        }
     }
 
     void MapTile::OnMousePressed(vgui2::MouseCode code)
@@ -149,7 +170,7 @@ namespace competitive16
     // Fills the tile with the picture's centre, like the launcher's map cards.
     void MapTile::FitPicture(int wide, int tall)
     {
-        const Image* image = map_.preview_path.empty() ? nullptr : client_.FindImage(map_.preview_path);
+        const Image* image = client_.FindImage(map_);
 
         if (image == nullptr)
         {

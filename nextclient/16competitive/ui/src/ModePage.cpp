@@ -29,8 +29,10 @@ namespace competitive16
         constexpr int kFindButtonWidth = 180;
         constexpr int kFindButtonHeight = 34;
         constexpr int kTileGap = 6;
-        constexpr int kMinTileWidth = 84;
-        constexpr int kMaxTileWidth = 220;
+        constexpr int kGroupGap = 12;
+        constexpr int kOneRowMaps = 4;
+        constexpr int kReviewColumnPercent = 16;
+        constexpr int kMinReviewColumnWidth = 110;
 
         constexpr char kRegionNameTokenPrefix[] = "Competitive16_Region_";
 
@@ -49,6 +51,8 @@ namespace competitive16
     {
         pool_label_ = new vgui2::Label(this, "MapPool", "#Competitive16_MapPool");
         selected_label_ = new vgui2::Label(this, "Selected", "");
+        regular_label_ = new vgui2::Label(this, "RegularMaps", "#Competitive16_RegularMaps");
+        review_label_ = new vgui2::Label(this, "ReviewMaps", "#Competitive16_ReviewMaps");
         region_label_ = new vgui2::Label(this, "RegionLabel", "#Competitive16_Region");
         region_ = new vgui2::ComboBox(this, "Region", kRegionRows, false);
         status_ = new vgui2::Label(this, "Status", "");
@@ -85,34 +89,70 @@ namespace competitive16
         region_->SetBounds(right - kRegionWidth, y, kRegionWidth, kRowHeight);
         region_label_->SetBounds(right - kRegionWidth - kRowGap - kRegionLabelWidth, y, kRegionLabelWidth,
             kRowHeight);
-        y += kRowHeight + kRowGap;
+        y += kRowHeight;
 
         int bottom = tall - kMargin - kFindButtonHeight;
         int button_y = bottom + (kFindButtonHeight - kRowHeight) / 2;
         int grid_wide = std::max(right - kMargin, 1);
-        int grid_tall = std::max(bottom - kRowGap - y, 1);
+        int grid_y = y + kRowHeight;
+        int grid_tall = std::max(bottom - kRowGap - grid_y, 1);
         int count = (int)tiles_.size();
+        int regular_count = count - review_count_;
 
-        if (count > 0)
+        // The launcher's rule: a pool of up to four maps is one row; a larger one puts the regular
+        // maps in one row of tall cards and the maps for review in columns of up to three beside it.
+        bool one_row = count <= kOneRowMaps;
+        int review_columns = one_row || regular_count == 0 ? review_count_ : (review_count_ + 2) / 3;
+        int review_rows = review_columns > 0 ? (review_count_ + review_columns - 1) / review_columns : 0;
+        int review_wide = 0;
+
+        if (review_count_ > 0 && regular_count > 0 && !one_row)
         {
-            // One row of tall cards when they fit, more rows when the pool is large.
-            int columns = std::clamp((grid_wide + kTileGap) / (kMinTileWidth + kTileGap), 1, count);
-            int rows = (count + columns - 1) / columns;
-            int tile_wide = std::min((grid_wide - (columns - 1) * kTileGap) / columns, kMaxTileWidth);
-            int tile_tall = (grid_tall - (rows - 1) * kTileGap) / rows;
-
-            for (int i = 0; i < count; i++)
-            {
-                tiles_[i]->SetBounds(kMargin + (i % columns) * (tile_wide + kTileGap),
-                    y + (i / columns) * (tile_tall + kTileGap), tile_wide, std::max(tile_tall, 1));
-            }
+            review_wide = std::max(grid_wide * kReviewColumnPercent * review_columns / 100,
+                kMinReviewColumnWidth * review_columns);
+            review_wide = std::min(review_wide, grid_wide / 2);
+        }
+        else if (review_count_ > 0 && regular_count == 0)
+        {
+            review_wide = grid_wide;
+        }
+        else if (review_count_ > 0)
+        {
+            review_wide = (grid_wide + kTileGap) * review_count_ / count - kTileGap;
         }
 
-        int status_wide = std::max(grid_wide - kFindButtonWidth - kButtonWidth - kLabelWidth - 3 * kRowGap, 0);
+        int group_gap = review_wide > 0 && regular_count > 0 ? kGroupGap : 0;
+        int regular_wide = grid_wide - review_wide - group_gap;
+        int review_x = kMargin + regular_wide + group_gap;
+
+        regular_label_->SetBounds(kMargin, y, kLabelWidth, kRowHeight);
+        review_label_->SetBounds(review_x, y, kLabelWidth, kRowHeight);
+        selected_label_->SetBounds(right - kLabelWidth, y, kLabelWidth, kRowHeight);
+
+        for (int i = 0; i < regular_count; i++)
+        {
+            int left = kMargin + (regular_wide + kTileGap) * i / regular_count;
+            int next = kMargin + (regular_wide + kTileGap) * (i + 1) / regular_count;
+
+            tiles_[i]->SetBounds(left, grid_y, std::max(next - left - kTileGap, 1), grid_tall);
+        }
+
+        for (int i = 0; i < review_count_; i++)
+        {
+            int column = i % review_columns;
+            int row = i / review_columns;
+            int left = review_x + (review_wide + kTileGap) * column / review_columns;
+            int next = review_x + (review_wide + kTileGap) * (column + 1) / review_columns;
+            int top = grid_y + (grid_tall + kTileGap) * row / review_rows;
+            int below = grid_y + (grid_tall + kTileGap) * (row + 1) / review_rows;
+
+            tiles_[regular_count + i]->SetBounds(left, top, std::max(next - left - kTileGap, 1),
+                std::max(below - top - kTileGap, 1));
+        }
+
+        int status_wide = std::max(grid_wide - kFindButtonWidth - kButtonWidth - 2 * kRowGap, 0);
 
         status_->SetBounds(kMargin, button_y, status_wide, kRowHeight);
-        selected_label_->SetBounds(right - kFindButtonWidth - kRowGap - kLabelWidth, button_y, kLabelWidth,
-            kRowHeight);
         find_->SetBounds(right - kFindButtonWidth, bottom, kFindButtonWidth, kFindButtonHeight);
         accept_->SetBounds(right - kFindButtonWidth, bottom, kFindButtonWidth, kFindButtonHeight);
         decline_->SetBounds(right - kFindButtonWidth - kRowGap - kButtonWidth, button_y, kButtonWidth, kRowHeight);
@@ -177,19 +217,35 @@ namespace competitive16
         tiles_.clear();
         shown_catalog_ = client_.catalog_revision();
         shown_selected_ = -1;
+        review_count_ = 0;
 
         if (mode_index_ < client_.modes().size())
         {
             const std::vector<QueueMap>& maps = client_.modes()[mode_index_].maps;
 
-            for (size_t i = 0; i < maps.size(); i++)
+            // Like the launcher, a mode starts with its whole pool selected, the maps for review
+            // listed after the regular ones.
+            for (bool review : {false, true})
             {
-                std::string name = "Map" + std::to_string(i);
+                for (size_t i = 0; i < maps.size(); i++)
+                {
+                    if (maps[i].for_review == review)
+                    {
+                        std::string name = "Map" + std::to_string(i);
 
-                // Like the launcher, a mode starts with its whole pool selected.
-                tiles_.push_back(new MapTile(this, name.c_str(), client_, maps[i]));
+                        tiles_.push_back(new MapTile(this, name.c_str(), client_, maps[i]));
+                    }
+                }
             }
         }
+
+        for (MapTile* tile : tiles_)
+        {
+            review_count_ += tile->for_review() ? 1 : 0;
+        }
+
+        regular_label_->SetVisible(review_count_ < (int)tiles_.size());
+        review_label_->SetVisible(review_count_ > 0);
 
         InvalidateLayout();
     }
@@ -240,7 +296,6 @@ namespace competitive16
         bool choosing = idle || phase == QueuePhase::Queued;
 
         find_->SetVisible(choosing);
-        selected_label_->SetVisible(choosing);
         find_->SetEnabled(idle || searching_here);
         find_->SetText(searching_here ? "#Competitive16_CancelSearch" : "#Competitive16_FindGame");
         accept_->SetVisible(ready_check);
