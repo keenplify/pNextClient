@@ -13,14 +13,14 @@ The tab's texts are tables in `ui/src/strings.cpp`, registered with VGUI's local
 | Path | What it is |
 |---|---|
 | `core` | `competitive16::core`: the account requests, the matchmaking socket's messages and the queue's state. No engine, VGUI or network dependency. |
-| `net` | `competitive16::net`: HTTPS requests, the WebSocket and the saved session token. Windows only (WinHTTP, the Windows credential store); it adds no dependency. |
-| `ui` | The server browser tab. Compiled into `gameui`, because the browser treats every tab as a server list (`IGameList`) and that interface needs `gameui`'s include paths. |
+| `net` | `competitive16::net`: HTTPS requests, the WebSocket, the saved session token and picture decoding. Windows only (WinHTTP, the Windows credential store, WIC); it adds no dependency. |
+| `ui` | The server browser tabs: `ProfilePage` (sign-in, register, the account) owns `CompetitiveClient`, the one object that talks to the backend, and places a `ModePage` per game mode right after itself. Compiled into `gameui`, because the browser treats every tab as a server list (`IGameList`) and that interface needs `gameui`'s include paths. `ui/previews` holds the stock maps' pictures, built into the module as resources. |
 
 ## Rules
 
 - The backend (`keenplify/16competitive`, `src/matchmaking/matchmaking.contracts.ts`) is the contract and stays authoritative. This client decides nothing about rating, results or ownership.
-- Treat every backend message as untrusted. A host, port, password or join token reaches the engine only after `IsSafeConnectValue` accepted it, and is passed unchanged: never strip or replace characters in a received credential.
-- Never print or log a session token, a server password or a join token, and never write one to a file the game or the player reads. `QueueSession` hands the connect details out once and keeps no copy.
+- Treat every backend message as untrusted. The match server's address, password and token come from the manual connection the backend issues (`DecodeManualConnection`), which accepts only the exact forms the backend generates; they are passed to the engine unchanged: never strip or replace characters. A picture is fetched only from the backend's own preview directory.
+- Never print or log a session token, a server password or a join token, and never write one to a file the game or the player reads. The connect command is built, handed to the engine and dropped.
 - Never read or write `config.cfg`.
 - `BackendConnection` runs its work on its own threads and hands results to whoever polls it. Touch VGUI and the engine only from the page's `OnTick`, never from a worker thread, and keep every queue between them bounded.
 - The client reports itself as `web`, the backend's kind for a player without the launcher-installed module. Change it only together with the backend.
