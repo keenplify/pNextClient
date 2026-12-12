@@ -291,13 +291,15 @@ namespace competitive16
     {
         QueuePhase phase = client_.phase();
         bool idle = phase == QueuePhase::Idle;
-        bool searching_here = phase == QueuePhase::Queued && client_.queued_mode() == (int)mode_index_;
+        // A search can be stopped from any mode's tab: one that the backend restored after a
+        // reconnect belongs to no tab here.
+        bool searching = phase == QueuePhase::Queued;
         bool ready_check = phase == QueuePhase::ReadyCheck && !client_.has_accepted();
         bool choosing = idle || phase == QueuePhase::Queued;
 
         find_->SetVisible(choosing);
-        find_->SetEnabled(idle || searching_here);
-        find_->SetText(searching_here ? "#Competitive16_CancelSearch" : "#Competitive16_FindGame");
+        find_->SetEnabled(choosing);
+        find_->SetText(searching ? "#Competitive16_CancelSearch" : "#Competitive16_FindGame");
         accept_->SetVisible(ready_check);
         decline_->SetVisible(ready_check);
         decline_->SetEnabled(client_.can_decline());

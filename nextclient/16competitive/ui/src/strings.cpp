@@ -18,7 +18,7 @@ namespace competitive16
         // English only so far. The other languages get a table of their own here, chosen by the
         // game's language, so that no upstream resource file has to carry these texts.
         constexpr StringEntry kEnglish[] = {
-            {"Competitive16_Tab", L"1.6 Competitive"},
+            {"Competitive16_Tab", L"Account"},
             {"Competitive16_Title", L"1.6 Competitive"},
             {"Competitive16_Username", L"Username"},
             {"Competitive16_Password", L"Password"},
