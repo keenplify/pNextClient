@@ -17,6 +17,7 @@
 #include <vgui_controls/PropertySheet.h>
 #include <vgui_controls/TextEntry.h>
 
+#include "MatchFoundDialog.h"
 #include "ModePage.h"
 #include "strings.h"
 
@@ -195,6 +196,10 @@ namespace competitive16
         TabPage(parent, "CompetitiveProfilePage"),
         tabs_(tabs)
     {
+        // The dialog belongs to the menu, not the browser, so it shows while the browser is closed.
+        vgui2::Panel* menu = parent->GetParent();
+
+        match_found_ = new MatchFoundDialog(menu != nullptr ? menu : parent, client_);
         status_ = new vgui2::Label(this, "Status", "");
         username_label_ = new vgui2::Label(this, "UsernameLabel", "#Competitive16_Username");
         username_ = new vgui2::TextEntry(this, "Username");
@@ -357,6 +362,7 @@ namespace competitive16
     void ProfilePage::OnTick()
     {
         client_.Tick();
+        match_found_->Update();
 
         if (shown_catalog_ != client_.catalog_revision())
         {

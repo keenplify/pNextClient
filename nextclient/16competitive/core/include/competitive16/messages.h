@@ -70,7 +70,15 @@ namespace competitive16
         std::string deadline;
         std::vector<std::string> accepted_player_ids;
         int players_required{};
+
+        // Seconds from the backend's clock to the deadline when the check opened, or -1 when the
+        // message did not say. This machine's clock is not trusted with it.
+        int seconds_allowed = -1;
     };
+
+    // The seconds from one ISO 8601 UTC time to another, or -1 when either is malformed or the
+    // second is not later.
+    int SecondsBetween(std::string_view from, std::string_view to);
 
     struct MatchCountdown
     {

@@ -17,6 +17,7 @@ namespace vgui2
 
 namespace competitive16
 {
+    class MatchFoundDialog;
     class ModePage;
 
     // The server browser's 1.6 Competitive tab: the sign-in and register forms, and the account
@@ -34,6 +35,7 @@ namespace competitive16
 
         CompetitiveClient client_;
         vgui2::PropertySheet* tabs_{};
+        MatchFoundDialog* match_found_{};
 
         // Every mode tab ever made; the first shown_modes_ of them are in the sheet. The rest are
         // kept for the next sign-in instead of deleted, since the browser may still point at one.

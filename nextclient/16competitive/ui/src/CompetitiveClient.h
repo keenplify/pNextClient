@@ -81,6 +81,10 @@ namespace competitive16
         std::string join_match_id_;
 
         // A message that stays on the status line until the queue's phase changes.
+        // When the open ready check runs out, and the deadline that time was taken from.
+        Clock::time_point ready_until_{};
+        std::string ready_deadline_;
+
         std::wstring notice_;
         std::wstring status_;
         QueuePhase last_phase_ = QueuePhase::Offline;
@@ -102,6 +106,16 @@ namespace competitive16
         Account account() const;
         QueuePhase phase() const;
         bool has_accepted() const;
+
+        // The match found and its ready check; meaningful during QueuePhase::ReadyCheck.
+        const MatchFound& match() const;
+        const ReadyCheck& ready() const;
+
+        // Seconds left to accept, or -1 when the backend did not say.
+        int ready_seconds_left() const;
+
+        // The map as the catalog lists it, or one with only the id.
+        QueueMap FindMap(const std::string& map_id) const;
         int queued_mode() const;
 
         // The signed-in account's name, known as soon as the socket has authenticated.

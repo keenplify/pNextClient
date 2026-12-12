@@ -101,6 +101,16 @@ namespace competitive16
 
         QueuePhase phase = session_.phase();
 
+        if (phase != QueuePhase::ReadyCheck)
+        {
+            ready_deadline_.clear();
+        }
+        else if (session_.ready().deadline != ready_deadline_)
+        {
+            ready_deadline_ = session_.ready().deadline;
+            ready_until_ = Clock::now() + std::chrono::seconds(std::max(session_.ready().seconds_allowed, 0));
+        }
+
         if (phase != last_phase_)
         {
             // The phase moved on, so an earlier message has been read.
@@ -267,6 +277,44 @@ namespace competitive16
     QueuePhase CompetitiveClient::phase() const
     {
         return session_.phase();
+    }
+
+    const MatchFound& CompetitiveClient::match() const
+    {
+        return session_.match();
+    }
+
+    const ReadyCheck& CompetitiveClient::ready() const
+    {
+        return session_.ready();
+    }
+
+    int CompetitiveClient::ready_seconds_left() const
+    {
+        if (ready_deadline_.empty() || session_.ready().seconds_allowed < 0)
+        {
+            return -1;
+        }
+
+        auto left = std::chrono::ceil<std::chrono::seconds>(ready_until_ - Clock::now()).count();
+
+        return (int)std::max<long long>(left, 0);
+    }
+
+    QueueMap CompetitiveClient::FindMap(const std::string& map_id) const
+    {
+        for (const QueueMode& mode : modes_)
+        {
+            for (const QueueMap& map : mode.maps)
+            {
+                if (map.id == map_id)
+                {
+                    return map;
+                }
+            }
+        }
+
+        return QueueMap{map_id, map_id, {}, false};
     }
 
     bool CompetitiveClient::has_accepted() const

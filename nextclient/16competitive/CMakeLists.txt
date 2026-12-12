@@ -25,6 +25,7 @@ if (WIN32)
             ui/src/CompetitiveClient.cpp
             ui/src/MapTile.cpp
             ui/src/local_previews.cpp
+            ui/src/MatchFoundDialog.cpp
             ui/src/ModePage.cpp
             ui/src/ProfilePage.cpp
             ui/src/TabPage.cpp

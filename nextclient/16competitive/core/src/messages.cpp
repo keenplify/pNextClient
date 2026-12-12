@@ -1,5 +1,7 @@
 #include <competitive16/messages.h>
 
+#include <charconv>
+#include <chrono>
 #include <cmath>
 #include <exception>
 #include <limits>
@@ -159,6 +161,50 @@ namespace competitive16
             return true;
         }
 
+        constexpr int kMaxReadySeconds = 600;
+
+        // Seconds since 1970 of "YYYY-MM-DDTHH:MM:SS", whatever follows the seconds.
+        bool ParseUtcSeconds(std::string_view text, long long& out)
+        {
+            constexpr std::string_view kShape = "0000-00-00T00:00:00";
+
+            if (text.size() < kShape.size())
+            {
+                return false;
+            }
+
+            for (size_t i = 0; i < kShape.size(); i++)
+            {
+                bool digit = text[i] >= '0' && text[i] <= '9';
+
+                if (kShape[i] == '0' ? !digit : text[i] != kShape[i])
+                {
+                    return false;
+                }
+            }
+
+            auto number = [text](size_t offset, size_t length) {
+                int value = 0;
+
+                std::from_chars(text.data() + offset, text.data() + offset + length, value);
+
+                return value;
+            };
+
+            std::chrono::year_month_day date{std::chrono::year(number(0, 4)), std::chrono::month(number(5, 2)),
+                std::chrono::day(number(8, 2))};
+
+            if (!date.ok() || number(11, 2) > 23 || number(14, 2) > 59 || number(17, 2) > 60)
+            {
+                return false;
+            }
+
+            out = std::chrono::sys_days(date).time_since_epoch().count() * 86400LL + number(11, 2) * 3600 +
+                  number(14, 2) * 60 + number(17, 2);
+
+            return true;
+        }
+
         bool DecodeReadyCheck(const tao::json::value& root, bool update, ServerMessage& out)
         {
             ReadyCheck message;
@@ -173,6 +219,15 @@ namespace competitive16
             if (!update && !ReadString(root, "deadline", message.deadline))
             {
                 return false;
+            }
+
+            std::string server_now;
+
+            if (!update && ReadString(root, "serverNow", server_now))
+            {
+                int seconds = SecondsBetween(server_now, message.deadline);
+
+                message.seconds_allowed = seconds <= kMaxReadySeconds ? seconds : -1;
             }
 
             out = std::move(message);
@@ -291,6 +346,20 @@ namespace competitive16
     std::string EncodeLeaveQueue()
     {
         return R"({"type":"leave_queue"})";
+    }
+
+    int SecondsBetween(std::string_view from, std::string_view to)
+    {
+        long long start = 0;
+        long long end = 0;
+
+        if (!ParseUtcSeconds(from, start) || !ParseUtcSeconds(to, end) || end <= start ||
+            end - start > std::numeric_limits<int>::max())
+        {
+            return -1;
+        }
+
+        return (int)(end - start);
     }
 
     std::string EncodeReadyResponse(std::string_view match_id, bool accepted)

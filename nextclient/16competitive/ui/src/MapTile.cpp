@@ -120,6 +120,14 @@ namespace competitive16
         DrawCentered(name_, wide, tall - caption + kCaptionPadding, alpha);
         DrawCentered(id_, wide, tall - caption + 2 * kCaptionPadding + line, alpha * 2 / 3);
 
+        if (!selectable_)
+        {
+            surface->DrawSetColor(255, 255, 255, 50);
+            surface->DrawOutlinedRect(0, 0, wide, tall);
+
+            return;
+        }
+
         int check_x = wide - kCheckMargin - kCheckSize;
         int check_y = kCheckMargin;
 
@@ -154,9 +162,14 @@ namespace competitive16
         }
     }
 
+    void MapTile::set_selectable(bool selectable)
+    {
+        selectable_ = selectable;
+    }
+
     void MapTile::OnMousePressed(vgui2::MouseCode code)
     {
-        if (code == vgui2::MOUSE_LEFT && IsEnabled())
+        if (selectable_ && code == vgui2::MOUSE_LEFT && IsEnabled())
         {
             selected_ = !selected_;
             Repaint();

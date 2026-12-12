@@ -23,6 +23,7 @@ namespace competitive16
         std::wstring name_;
         std::wstring id_;
         bool selected_ = true;
+        bool selectable_ = true;
         vgui2::HFont font_{};
 
         // The picture cropped and scaled to the tile's size; empty until it has arrived.
@@ -38,6 +39,9 @@ namespace competitive16
         const std::string& map_id() const;
         bool for_review() const;
         bool is_selected() const;
+
+        // A card that is not selectable only shows the map.
+        void set_selectable(bool selectable);
 
         void ApplySchemeSettings(vgui2::IScheme* scheme) override;
         void Paint() override;

@@ -218,8 +218,11 @@ namespace competitive16
 
         std::string deadline = message.deadline.empty() ? ready_.deadline : message.deadline;
 
+        int seconds_allowed = message.deadline.empty() ? ready_.seconds_allowed : message.seconds_allowed;
+
         ready_ = message;
         ready_.deadline = std::move(deadline);
+        ready_.seconds_allowed = seconds_allowed;
 
         if (has_accepted())
         {
