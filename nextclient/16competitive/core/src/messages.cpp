@@ -1,0 +1,468 @@
+#include <competitive16/messages.h>
+
+#include <cmath>
+#include <exception>
+#include <limits>
+#include <utility>
+
+#include <tao/json.hpp>
+#include <tao/json/events/limit_nesting_depth.hpp>
+
+namespace competitive16
+{
+    namespace
+    {
+        // The recursive JSON parser takes stack for every nesting level. The deepest message the tab
+        // reads nests four levels (teams, a team, a player); the rest is room for later revisions.
+        constexpr size_t kMaxJsonNestingDepth = 16;
+
+        constexpr int kMaxPort = 65535;
+
+        // The backend names this client kind for modes that need no launcher-installed module.
+        constexpr char kClientKind[] = "web";
+
+        bool ReadString(const tao::json::value& object, const char* key, std::string& out)
+        {
+            const tao::json::value* field = object.find(key);
+
+            if (field == nullptr || !field->is_string())
+            {
+                return false;
+            }
+
+            out = field->get_string();
+
+            return true;
+        }
+
+        bool ReadInt(const tao::json::value& object, const char* key, int& out)
+        {
+            const tao::json::value* field = object.find(key);
+
+            if (field == nullptr || !field->is_number())
+            {
+                return false;
+            }
+
+            double number = field->as<double>();
+
+            if (!(number >= 0.0) || number > (double)std::numeric_limits<int>::max() || number != std::floor(number))
+            {
+                return false;
+            }
+
+            out = (int)number;
+
+            return true;
+        }
+
+        bool ReadStringArray(const tao::json::value& object, const char* key, std::vector<std::string>& out)
+        {
+            const tao::json::value* field = object.find(key);
+
+            if (field == nullptr || !field->is_array())
+            {
+                return false;
+            }
+
+            out.clear();
+
+            for (const tao::json::value& item : field->get_array())
+            {
+                if (!item.is_string())
+                {
+                    return false;
+                }
+
+                out.emplace_back(item.get_string());
+            }
+
+            return true;
+        }
+
+        bool DecodeAuthenticated(const tao::json::value& root, ServerMessage& out)
+        {
+            const tao::json::value* player = root.find("player");
+            Authenticated message;
+
+            if (player == nullptr || !player->is_object())
+            {
+                return false;
+            }
+
+            if (!ReadString(*player, "id", message.player_id) || !ReadString(*player, "username", message.username))
+            {
+                return false;
+            }
+
+            out = std::move(message);
+
+            return true;
+        }
+
+        bool DecodeQueueJoined(const tao::json::value& root, ServerMessage& out)
+        {
+            QueueJoined message;
+
+            if (!ReadString(root, "mode", message.mode) || !ReadString(root, "region", message.region))
+            {
+                return false;
+            }
+
+            out = std::move(message);
+
+            return true;
+        }
+
+        bool DecodeQueueStatus(const tao::json::value& root, ServerMessage& out)
+        {
+            QueueStatus message;
+
+            if (!ReadString(root, "mode", message.mode) || !ReadString(root, "region", message.region))
+            {
+                return false;
+            }
+
+            if (!ReadInt(root, "queuedPlayers", message.queued_players) ||
+                !ReadInt(root, "playersRequired", message.players_required) ||
+                !ReadInt(root, "position", message.position))
+            {
+                return false;
+            }
+
+            out = std::move(message);
+
+            return true;
+        }
+
+        bool DecodeQueueLeft(const tao::json::value& root, ServerMessage& out)
+        {
+            QueueLeft message;
+            std::string reason;
+
+            message.removed_by_admin = ReadString(root, "reason", reason) && reason == "ADMIN_REMOVED";
+            out = message;
+
+            return true;
+        }
+
+        bool DecodeMatchFound(const tao::json::value& root, ServerMessage& out)
+        {
+            MatchFound message;
+
+            if (!ReadString(root, "matchId", message.match_id) || !ReadString(root, "mode", message.mode) ||
+                !ReadString(root, "mapId", message.map_id) || !ReadString(root, "region", message.region))
+            {
+                return false;
+            }
+
+            out = std::move(message);
+
+            return true;
+        }
+
+        bool DecodeReadyCheck(const tao::json::value& root, bool update, ServerMessage& out)
+        {
+            ReadyCheck message;
+
+            if (!ReadString(root, "matchId", message.match_id) ||
+                !ReadStringArray(root, "acceptedPlayerIds", message.accepted_player_ids) ||
+                !ReadInt(root, "playersRequired", message.players_required))
+            {
+                return false;
+            }
+
+            if (!update && !ReadString(root, "deadline", message.deadline))
+            {
+                return false;
+            }
+
+            out = std::move(message);
+
+            return true;
+        }
+
+        bool DecodeMatchCountdown(const tao::json::value& root, ServerMessage& out)
+        {
+            MatchCountdown message;
+
+            if (!ReadString(root, "matchId", message.match_id) ||
+                !ReadInt(root, "secondsRemaining", message.seconds_remaining))
+            {
+                return false;
+            }
+
+            out = std::move(message);
+
+            return true;
+        }
+
+        bool DecodeMatchConnect(const tao::json::value& root, ServerMessage& out)
+        {
+            MatchConnect message;
+
+            if (!ReadString(root, "matchId", message.match_id) || !ReadString(root, "host", message.host) ||
+                !ReadInt(root, "port", message.port) || !ReadString(root, "password", message.password) ||
+                !ReadString(root, "joinToken", message.join_token))
+            {
+                return false;
+            }
+
+            if (message.port < 1 || message.port > kMaxPort)
+            {
+                return false;
+            }
+
+            if (!IsSafeConnectValue(message.host) || !IsSafeConnectValue(message.password) ||
+                !IsSafeConnectValue(message.join_token))
+            {
+                return false;
+            }
+
+            out = std::move(message);
+
+            return true;
+        }
+
+        bool DecodeMatchCancelled(const tao::json::value& root, ServerMessage& out)
+        {
+            MatchCancelled message;
+
+            if (!ReadString(root, "matchId", message.match_id) || !ReadString(root, "reason", message.reason) ||
+                !ReadString(root, "message", message.message))
+            {
+                return false;
+            }
+
+            out = std::move(message);
+
+            return true;
+        }
+
+        bool DecodeServerError(const tao::json::value& root, ServerMessage& out)
+        {
+            ServerError message;
+
+            if (!ReadString(root, "code", message.code) || !ReadString(root, "message", message.message))
+            {
+                return false;
+            }
+
+            out = std::move(message);
+
+            return true;
+        }
+
+        template<typename T>
+        bool DecodeMatchId(const tao::json::value& root, ServerMessage& out)
+        {
+            T message;
+
+            if (!ReadString(root, "matchId", message.match_id))
+            {
+                return false;
+            }
+
+            out = std::move(message);
+
+            return true;
+        }
+
+        bool DecodeServerRestarting(const tao::json::value& root, ServerMessage& out)
+        {
+            ServerRestarting message;
+
+            if (!ReadInt(root, "retryAfterMs", message.retry_after_ms))
+            {
+                return false;
+            }
+
+            out = message;
+
+            return true;
+        }
+    } // namespace
+
+    std::string EncodeAuthenticate(std::string_view token)
+    {
+        tao::json::value message = tao::json::empty_object;
+
+        message.try_emplace("type", "authenticate");
+        message.try_emplace("token", std::string(token));
+        message.try_emplace("client", kClientKind);
+
+        return tao::json::to_string(message);
+    }
+
+    std::string EncodeJoinQueue(const JoinQueueRequest& request)
+    {
+        tao::json::value map_ids = tao::json::empty_array;
+
+        for (const std::string& map_id : request.map_ids)
+        {
+            map_ids.emplace_back(map_id);
+        }
+
+        tao::json::value message = tao::json::empty_object;
+
+        message.try_emplace("type", "join_queue");
+        message.try_emplace("mode", request.mode);
+        message.try_emplace("mapIds", std::move(map_ids));
+
+        if (!request.preferred_region.empty())
+        {
+            message.try_emplace("preferredRegion", request.preferred_region);
+        }
+
+        return tao::json::to_string(message);
+    }
+
+    std::string EncodeLeaveQueue()
+    {
+        return R"({"type":"leave_queue"})";
+    }
+
+    std::string EncodeReadyResponse(std::string_view match_id, bool accepted)
+    {
+        tao::json::value message = tao::json::empty_object;
+
+        message.try_emplace("type", "match_ready_response");
+        message.try_emplace("matchId", std::string(match_id));
+        message.try_emplace("accepted", accepted);
+
+        return tao::json::to_string(message);
+    }
+
+    std::string EncodePing()
+    {
+        return R"({"type":"ping"})";
+    }
+
+    bool DecodeServerMessage(std::string_view text, ServerMessage& out)
+    {
+        tao::json::events::limit_nesting_depth<tao::json::events::to_value, kMaxJsonNestingDepth> parsed;
+
+        try
+        {
+            tao::json::events::from_string(parsed, text);
+        }
+        catch (const std::exception&)
+        {
+            return false;
+        }
+
+        const tao::json::value& root = parsed.value;
+        std::string type;
+
+        if (!root.is_object() || !ReadString(root, "type", type))
+        {
+            return false;
+        }
+
+        if (type == "connected")
+        {
+            out = Connected{};
+
+            return true;
+        }
+
+        if (type == "pong")
+        {
+            out = Pong{};
+
+            return true;
+        }
+
+        if (type == "authenticated")
+        {
+            return DecodeAuthenticated(root, out);
+        }
+
+        if (type == "queue_joined")
+        {
+            return DecodeQueueJoined(root, out);
+        }
+
+        if (type == "queue_status")
+        {
+            return DecodeQueueStatus(root, out);
+        }
+
+        if (type == "queue_left")
+        {
+            return DecodeQueueLeft(root, out);
+        }
+
+        if (type == "match_found")
+        {
+            return DecodeMatchFound(root, out);
+        }
+
+        if (type == "match_ready_check")
+        {
+            return DecodeReadyCheck(root, false, out);
+        }
+
+        if (type == "match_ready_updated")
+        {
+            return DecodeReadyCheck(root, true, out);
+        }
+
+        if (type == "match_countdown")
+        {
+            return DecodeMatchCountdown(root, out);
+        }
+
+        if (type == "match_server_starting")
+        {
+            return DecodeMatchId<MatchServerStarting>(root, out);
+        }
+
+        if (type == "match_connect")
+        {
+            return DecodeMatchConnect(root, out);
+        }
+
+        if (type == "match_cancelled")
+        {
+            return DecodeMatchCancelled(root, out);
+        }
+
+        if (type == "match_finished")
+        {
+            return DecodeMatchId<MatchFinished>(root, out);
+        }
+
+        if (type == "server_restarting")
+        {
+            return DecodeServerRestarting(root, out);
+        }
+
+        if (type == "error")
+        {
+            return DecodeServerError(root, out);
+        }
+
+        out = Ignored{};
+
+        return true;
+    }
+
+    bool IsSafeConnectValue(std::string_view value)
+    {
+        if (value.empty())
+        {
+            return false;
+        }
+
+        for (char c : value)
+        {
+            if (c <= ' ' || c > '~' || c == '"' || c == ';' || c == '\\')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+} // namespace competitive16

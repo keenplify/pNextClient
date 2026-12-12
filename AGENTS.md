@@ -21,6 +21,7 @@ Read the applicable directory `AGENTS.md` files when changing or reviewing a sub
 
 - Radar: [client module](nextclient/client_mini/AGENTS.md) and [radar](nextclient/client_mini/src/hud/radar/AGENTS.md).
 - Shader rendering: [engine module](nextclient/engine_mini/AGENTS.md) and [renderer](nextclient/engine_mini/src/graphics/render/AGENTS.md).
+- 1.6 Competitive tab (fork-only): [integration](nextclient/16competitive/AGENTS.md).
 
 ## Modules
 
