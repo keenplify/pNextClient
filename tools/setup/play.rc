@@ -1,0 +1,2 @@
+// The game executable's own icon, so that the shortcut target looks like the game it starts.
+1 ICON "..\\..\\nextclient\\launcher\\src\\next_launcher\\assets\\app_icon.ico"

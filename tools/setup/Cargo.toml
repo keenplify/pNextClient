@@ -16,6 +16,9 @@ ureq = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 zstd = "0.13"
 
+[build-dependencies]
+embed-resource = "3"
+
 [profile.release]
 opt-level = "s"
 lto = true
