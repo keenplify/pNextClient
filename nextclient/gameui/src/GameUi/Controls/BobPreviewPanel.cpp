@@ -742,4 +742,3 @@ void CBobPreviewPanel::DrawCs2Crosshair(int center_x, int center_y, int screen_t
         vgui2::surface()->DrawFilledRect(rect.left, rect.top, rect.right, rect.bottom);
     }
 }
-
