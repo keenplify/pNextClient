@@ -77,7 +77,7 @@ namespace competitive16
             {"Competitive16_CancelSearch", L"CANCEL SEARCH"},
             {"Competitive16_Accept", L"ACCEPT"},
             {"Competitive16_Decline", L"Decline"},
-            {"Competitive16_MatchFound", L"Match found"},
+            {"Competitive16_MatchFoundHeading", L"MATCH FOUND"},
             {"Competitive16_PlayersAccepted", L"players accepted"},
             {"Competitive16_TimeToAccept", L"Time left to accept:"},
             {"Competitive16_WaitingForPlayers", L"Accepted. Waiting for the other players."},

@@ -25,6 +25,7 @@ if (WIN32)
             ui/src/CompetitiveClient.cpp
             ui/src/MapTile.cpp
             ui/src/local_previews.cpp
+            ui/src/game_window.cpp
             ui/src/MatchFoundDialog.cpp
             ui/src/ModePage.cpp
             ui/src/ProfilePage.cpp
@@ -32,4 +33,11 @@ if (WIN32)
             ui/src/strings.cpp
     )
     target_link_libraries(gameui PRIVATE competitive16::net)
+endif ()
+
+# A developer aid, never set for a release: the match-found screen opens with made-up figures a
+# few seconds into a search, so that it can be looked at without a real match.
+option(COMPETITIVE16_PREVIEW_MATCH_FOUND "Show the match-found screen during a search" OFF)
+if (COMPETITIVE16_PREVIEW_MATCH_FOUND AND TARGET gameui)
+    target_compile_definitions(gameui PRIVATE COMPETITIVE16_PREVIEW_MATCH_FOUND)
 endif ()
