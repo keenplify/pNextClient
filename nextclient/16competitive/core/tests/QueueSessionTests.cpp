@@ -10,7 +10,7 @@ namespace
 
     MatchConnect ConnectTo(const std::string& match_id)
     {
-        return MatchConnect{match_id, "1.2.3.4", 27015, "pw", "m_0123456789abcdefghijklmnopqrstuv"};
+        return MatchConnect{match_id};
     }
 
     // A session the backend has accepted, with nothing left to send.
@@ -166,7 +166,7 @@ TEST(Competitive16QueueSession, IgnoresAnotherMatchesReadyCheck)
     EXPECT_FALSE(session.has_accepted());
 }
 
-TEST(Competitive16QueueSession, HandsOutTheConnectDetailsOnce)
+TEST(Competitive16QueueSession, AnnouncesTheReadyServerOnce)
 {
     QueueSession session = InReadyCheck();
 
@@ -185,7 +185,7 @@ TEST(Competitive16QueueSession, HandsOutTheConnectDetailsOnce)
     std::optional<MatchConnect> connect = session.TakeConnect();
 
     ASSERT_TRUE(connect.has_value());
-    EXPECT_EQ(connect->password, "pw");
+    EXPECT_EQ(connect->match_id, "m1");
     EXPECT_FALSE(session.TakeConnect().has_value());
 }
 
@@ -222,7 +222,7 @@ TEST(Competitive16QueueSession, ReturnsToIdleWhenTheMatchIsCancelled)
     EXPECT_EQ(session.phase(), QueuePhase::Queued);
 }
 
-TEST(Competitive16QueueSession, ForgetsConnectDetailsWhenTheSocketCloses)
+TEST(Competitive16QueueSession, ForgetsTheReadyServerWhenTheSocketCloses)
 {
     QueueSession session = SignedIn();
 

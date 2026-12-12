@@ -20,8 +20,8 @@ namespace competitive16
         constexpr int kSendTimeoutMs = 10000;
         constexpr int kReceiveTimeoutMs = 15000;
 
-        // An account answer is a session token and a small profile.
-        constexpr size_t kMaxHttpBodySize = 64 * 1024;
+        // The largest answer is the map catalog.
+        constexpr size_t kMaxHttpBodySize = 1024 * 1024;
 
         // The largest message the tab reads is a finished match's score table.
         constexpr size_t kMaxSocketMessageSize = 1024 * 1024;
@@ -166,12 +166,24 @@ namespace competitive16
             }
         }
 
-        HttpResult Post(BackendConnection::State& state, const std::wstring& path, const std::string& body)
+        HttpResult Perform(BackendConnection::State& state, const HttpRequest& sent)
         {
             Request handles;
             HttpResult result;
+            std::wstring headers;
+            const std::string& body = sent.body;
 
-            if (!OpenRequest(state.host, L"POST", path, handles))
+            if (!body.empty())
+            {
+                headers += L"Content-Type: application/json\r\n";
+            }
+
+            if (!sent.bearer.empty())
+            {
+                headers += L"Authorization: Bearer " + Widen(sent.bearer) + L"\r\n";
+            }
+
+            if (!OpenRequest(state.host, Widen(sent.method).c_str(), Widen(sent.path), handles))
             {
                 return result;
             }
@@ -186,7 +198,8 @@ namespace competitive16
             DWORD status = 0;
             DWORD status_size = sizeof(status);
             bool answered =
-                WinHttpSendRequest(request, L"Content-Type: application/json\r\n", (DWORD)-1, (LPVOID)body.data(),
+                WinHttpSendRequest(request, headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(),
+                    (DWORD)headers.size(), body.empty() ? WINHTTP_NO_REQUEST_DATA : (LPVOID)body.data(),
                     (DWORD)body.size(), (DWORD)body.size(), 0) &&
                 WinHttpReceiveResponse(request, nullptr) &&
                 WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
@@ -374,7 +387,7 @@ namespace competitive16
         }
     }
 
-    bool BackendConnection::PostJson(std::string_view path, std::string body)
+    bool BackendConnection::Send(HttpRequest request)
     {
         {
             std::lock_guard lock(state_->mutex);
@@ -394,8 +407,8 @@ namespace competitive16
             state_->http_thread.join();
         }
 
-        state_->http_thread = std::thread([state = state_, path = Widen(path), body = std::move(body)] {
-            HttpResult result = Post(*state, path, body);
+        state_->http_thread = std::thread([state = state_, request = std::move(request)] {
+            HttpResult result = Perform(*state, request);
             std::lock_guard lock(state->mutex);
 
             state->http_result = std::move(result);

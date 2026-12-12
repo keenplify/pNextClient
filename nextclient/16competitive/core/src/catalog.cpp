@@ -1,0 +1,416 @@
+#include <competitive16/catalog.h>
+
+#include <algorithm>
+#include <cmath>
+#include <exception>
+#include <utility>
+
+#include <tao/json.hpp>
+#include <tao/json/events/limit_nesting_depth.hpp>
+
+namespace competitive16
+{
+    namespace
+    {
+        constexpr size_t kMaxJsonNestingDepth = 16;
+
+        // The backend accepts this many maps in one queue request.
+        constexpr size_t kMaxQueueMaps = 32;
+        constexpr size_t kMaxModes = 32;
+        constexpr size_t kMaxRegions = 16;
+        constexpr size_t kMaxRegionIdLength = 32;
+        constexpr size_t kMaxIdLength = 64;
+        constexpr size_t kMaxDisplayNameLength = 40;
+        constexpr size_t kMaxMatchIdLength = 80;
+        constexpr size_t kMaxHostLength = 253;
+        constexpr size_t kMaxPasswordLength = 128;
+        constexpr int kMaxPort = 65535;
+
+        constexpr std::string_view kLegacyGamePrefix = "cs13";
+        constexpr std::string_view kManualTokenPrefix = "m_";
+        constexpr size_t kManualTokenBase62Length = 22;
+        constexpr size_t kManualTokenHexLength = 48;
+
+        bool IsAlphaNumeric(char c)
+        {
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+        }
+
+        bool IsLowerId(std::string_view text)
+        {
+            if (text.empty() || text.size() > kMaxIdLength)
+            {
+                return false;
+            }
+
+            for (char c : text)
+            {
+                if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '_')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // The form the backend accepts as a queue request's preferred region.
+        bool IsRegionId(std::string_view text)
+        {
+            if (text.empty() || text.size() > kMaxRegionIdLength || text.front() == '-')
+            {
+                return false;
+            }
+
+            for (char c : text)
+            {
+                if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '-')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // Letters, digits, '_' and '-': the alphabet of the backend's passwords and tokens.
+        bool IsCredential(std::string_view text)
+        {
+            for (char c : text)
+            {
+                if (!IsAlphaNumeric(c) && c != '_' && c != '-')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        bool IsHost(std::string_view host)
+        {
+            if (host.empty() || host.size() > kMaxHostLength || !IsAlphaNumeric(host.front()) ||
+                !IsAlphaNumeric(host.back()))
+            {
+                return false;
+            }
+
+            for (char c : host)
+            {
+                if (!IsAlphaNumeric(c) && c != '.' && c != '-')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        bool IsManualToken(std::string_view token)
+        {
+            if (!token.starts_with(kManualTokenPrefix))
+            {
+                return false;
+            }
+
+            token.remove_prefix(kManualTokenPrefix.size());
+
+            if (token.size() == kManualTokenBase62Length)
+            {
+                return IsCredential(token);
+            }
+
+            if (token.size() != kManualTokenHexLength)
+            {
+                return false;
+            }
+
+            for (char c : token)
+            {
+                if (!(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f'))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // A name shown to the player: printable ASCII only, since it is drawn as it arrives.
+        bool IsDisplayName(std::string_view name)
+        {
+            if (name.empty() || name.size() > kMaxDisplayNameLength)
+            {
+                return false;
+            }
+
+            for (char c : name)
+            {
+                if (c < ' ' || c > '~')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        const std::string* FindString(const tao::json::value& object, const char* key)
+        {
+            const tao::json::value* field = object.find(key);
+
+            if (field == nullptr || !field->is_string())
+            {
+                return nullptr;
+            }
+
+            return &field->get_string();
+        }
+
+        bool Parse(std::string_view body, tao::json::value& out)
+        {
+            tao::json::events::limit_nesting_depth<tao::json::events::to_value, kMaxJsonNestingDepth> parsed;
+
+            try
+            {
+                tao::json::events::from_string(parsed, body);
+            }
+            catch (const std::exception&)
+            {
+                return false;
+            }
+
+            out = std::move(parsed.value);
+
+            return out.is_object();
+        }
+
+        bool ListsMode(const tao::json::value& map, std::string_view mode)
+        {
+            const tao::json::value* modes = map.find("webModes");
+
+            if (modes == nullptr || !modes->is_array())
+            {
+                return false;
+            }
+
+            for (const tao::json::value& entry : modes->get_array())
+            {
+                if (entry.is_string() && entry.get_string() == mode)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        std::vector<QueueMap> MapsOfMode(const tao::json::value& maps, std::string_view mode)
+        {
+            std::vector<QueueMap> result;
+
+            for (const tao::json::value& map : maps.get_array())
+            {
+                if (!map.is_object() || result.size() == kMaxQueueMaps)
+                {
+                    continue;
+                }
+
+                const std::string* id = FindString(map, "id");
+                const std::string* game = FindString(map, "game");
+
+                if (id == nullptr || !IsLowerId(*id) || (game != nullptr && game->starts_with(kLegacyGamePrefix)))
+                {
+                    continue;
+                }
+
+                if (!ListsMode(map, mode))
+                {
+                    continue;
+                }
+
+                const std::string* name = FindString(map, "displayName");
+
+                result.push_back(QueueMap{*id, name != nullptr && IsDisplayName(*name) ? *name : *id});
+            }
+
+            return result;
+        }
+    } // namespace
+
+    bool DecodeCatalog(std::string_view body, std::vector<QueueMode>& out)
+    {
+        tao::json::value root;
+
+        if (!Parse(body, root))
+        {
+            return false;
+        }
+
+        const tao::json::value* order = root.find("modeOrder");
+        const tao::json::value* maps = root.find("maps");
+        const tao::json::value* names = root.find("modeNames");
+
+        if (order == nullptr || !order->is_array() || maps == nullptr || !maps->is_array())
+        {
+            return false;
+        }
+
+        out.clear();
+
+        for (const tao::json::value& entry : order->get_array())
+        {
+            if (!entry.is_string() || out.size() == kMaxModes)
+            {
+                continue;
+            }
+
+            const std::string& id = entry.get_string();
+
+            // Counter-Strike 1.3 modes need the 1.3 game.
+            if (!IsLowerId(id) || id.starts_with(kLegacyGamePrefix))
+            {
+                continue;
+            }
+
+            QueueMode mode;
+
+            mode.id = id;
+            mode.name = id;
+            mode.maps = MapsOfMode(*maps, id);
+
+            if (mode.maps.empty())
+            {
+                continue;
+            }
+
+            if (names != nullptr && names->is_object())
+            {
+                const std::string* name = FindString(*names, id.c_str());
+
+                if (name != nullptr && IsDisplayName(*name))
+                {
+                    mode.name = *name;
+                }
+            }
+
+            out.push_back(std::move(mode));
+        }
+
+        return true;
+    }
+
+    bool DecodeRegions(std::string_view body, std::vector<std::string>& out)
+    {
+        tao::json::value root;
+
+        if (!Parse(body, root))
+        {
+            return false;
+        }
+
+        const tao::json::value* nodes = root.find("nodes");
+
+        if (nodes == nullptr || !nodes->is_array())
+        {
+            return false;
+        }
+
+        out.clear();
+
+        for (const tao::json::value& node : nodes->get_array())
+        {
+            if (!node.is_object() || out.size() == kMaxRegions)
+            {
+                continue;
+            }
+
+            const std::string* region = FindString(node, "region");
+            const tao::json::value* available = node.find("available");
+
+            if (region == nullptr || !IsRegionId(*region) || available == nullptr || !available->is_boolean() ||
+                !available->get_boolean())
+            {
+                continue;
+            }
+
+            if (std::find(out.begin(), out.end(), *region) == out.end())
+            {
+                out.push_back(*region);
+            }
+        }
+
+        return true;
+    }
+
+    std::string ManualConnectionPath(std::string_view match_id)
+    {
+        if (match_id.empty() || match_id.size() > kMaxMatchIdLength || !IsCredential(match_id))
+        {
+            return {};
+        }
+
+        std::string path = "/matchmaking/matches/";
+
+        path += match_id;
+        path += "/manual-connection";
+
+        return path;
+    }
+
+    bool DecodeManualConnection(std::string_view body, ManualConnection& out)
+    {
+        tao::json::value root;
+
+        if (!Parse(body, root))
+        {
+            return false;
+        }
+
+        const std::string* host = FindString(root, "host");
+        const std::string* password = FindString(root, "password");
+        const std::string* token = FindString(root, "manualToken");
+        const tao::json::value* port = root.find("port");
+
+        if (host == nullptr || password == nullptr || token == nullptr || port == nullptr || !port->is_number())
+        {
+            return false;
+        }
+
+        double port_number = port->as<double>();
+
+        if (!(port_number >= 1.0) || port_number > kMaxPort || port_number != std::floor(port_number))
+        {
+            return false;
+        }
+
+        if (!IsHost(*host) || password->size() > kMaxPasswordLength || !IsCredential(*password) ||
+            !IsManualToken(*token))
+        {
+            return false;
+        }
+
+        out.host = *host;
+        out.port = (int)port_number;
+        out.password = *password;
+        out.manual_token = *token;
+
+        return true;
+    }
+
+    std::string ConnectCommand(const ManualConnection& connection)
+    {
+        std::string command = "setinfo \"_16c\" \"";
+
+        command += connection.manual_token;
+        command += "\"; password \"";
+        command += connection.password;
+        command += "\"; connect ";
+        command += connection.host;
+        command += ":";
+        command += std::to_string(connection.port);
+        command += "\n";
+
+        return command;
+    }
+} // namespace competitive16

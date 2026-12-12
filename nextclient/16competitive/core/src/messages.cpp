@@ -16,8 +16,6 @@ namespace competitive16
         // reads nests four levels (teams, a team, a player); the rest is room for later revisions.
         constexpr size_t kMaxJsonNestingDepth = 16;
 
-        constexpr int kMaxPort = 65535;
-
         // The backend names this client kind for modes that need no launcher-installed module.
         constexpr char kClientKind[] = "web";
 
@@ -188,33 +186,6 @@ namespace competitive16
 
             if (!ReadString(root, "matchId", message.match_id) ||
                 !ReadInt(root, "secondsRemaining", message.seconds_remaining))
-            {
-                return false;
-            }
-
-            out = std::move(message);
-
-            return true;
-        }
-
-        bool DecodeMatchConnect(const tao::json::value& root, ServerMessage& out)
-        {
-            MatchConnect message;
-
-            if (!ReadString(root, "matchId", message.match_id) || !ReadString(root, "host", message.host) ||
-                !ReadInt(root, "port", message.port) || !ReadString(root, "password", message.password) ||
-                !ReadString(root, "joinToken", message.join_token))
-            {
-                return false;
-            }
-
-            if (message.port < 1 || message.port > kMaxPort)
-            {
-                return false;
-            }
-
-            if (!IsSafeConnectValue(message.host) || !IsSafeConnectValue(message.password) ||
-                !IsSafeConnectValue(message.join_token))
             {
                 return false;
             }
@@ -420,7 +391,7 @@ namespace competitive16
 
         if (type == "match_connect")
         {
-            return DecodeMatchConnect(root, out);
+            return DecodeMatchId<MatchConnect>(root, out);
         }
 
         if (type == "match_cancelled")
@@ -444,24 +415,6 @@ namespace competitive16
         }
 
         out = Ignored{};
-
-        return true;
-    }
-
-    bool IsSafeConnectValue(std::string_view value)
-    {
-        if (value.empty())
-        {
-            return false;
-        }
-
-        for (char c : value)
-        {
-            if (c <= ' ' || c > '~' || c == '"' || c == ';' || c == '\\')
-            {
-                return false;
-            }
-        }
 
         return true;
     }

@@ -57,7 +57,7 @@ namespace competitive16
         // The messages to send, oldest first; the session forgets them.
         std::vector<std::string> TakeOutgoing();
 
-        // Where to connect, once; the session keeps no copy of the password or join token.
+        // The match whose server is ready to be joined, once.
         std::optional<MatchConnect> TakeConnect();
 
         // The backend's last error or cancellation, once.

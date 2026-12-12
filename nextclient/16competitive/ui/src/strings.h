@@ -7,4 +7,6 @@ namespace competitive16
 
     // The registered text of a token, or an empty string for an unknown one.
     const wchar_t* Text(const char* token);
+
+    bool HasText(const char* token);
 } // namespace competitive16

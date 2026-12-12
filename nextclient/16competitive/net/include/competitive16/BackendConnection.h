@@ -8,6 +8,19 @@
 
 namespace competitive16
 {
+    struct HttpRequest
+    {
+        // "GET" or "POST".
+        std::string method;
+        std::string path;
+
+        // Sent as JSON when not empty.
+        std::string body;
+
+        // The session token for an account request; empty for none.
+        std::string bearer;
+    };
+
     struct HttpResult
     {
         // False when no answer arrived: no network, a timeout, an answer over the size limit.
@@ -48,7 +61,7 @@ namespace competitive16
         BackendConnection& operator=(const BackendConnection&) = delete;
 
         // False while an earlier request is still running.
-        bool PostJson(std::string_view path, std::string body);
+        bool Send(HttpRequest request);
         bool is_requesting() const;
         std::optional<HttpResult> TakeHttpResult();
 

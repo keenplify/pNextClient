@@ -99,6 +99,7 @@ CServerBrowserDialog::CServerBrowserDialog(vgui2::Panel *parent) : Frame(parent,
     m_pTabPanel = new PropertySheet(this, "GameTabs");
     m_pTabPanel->SetTabWidth(72);
 
+    competitive16::AddServerBrowserTab(m_pTabPanel, this);
     m_pTabPanel->AddPage(m_pInternetGames, "#ServerBrowser_InternetTab");
     m_pTabPanel->AddPage(m_pFavorites, "#ServerBrowser_FavoritesTab");
     //m_pTabPanel->AddPage(m_pUniqueGames, "#ServerBrowser_UniqueTab");
@@ -107,7 +108,6 @@ CServerBrowserDialog::CServerBrowserDialog(vgui2::Panel *parent) : Frame(parent,
     m_pTabPanel->AddPage(m_pLanGames, "#ServerBrowser_LanTab");
     if (m_pFriendsGames)
         m_pTabPanel->AddPage(m_pFriendsGames, "#ServerBrowser_FriendsTab");
-    competitive16::AddServerBrowserTab(m_pTabPanel, this);
     m_pTabPanel->AddActionSignalTarget(this);
 
     m_pStatusLabel = new Label(this, "StatusLabel", "");

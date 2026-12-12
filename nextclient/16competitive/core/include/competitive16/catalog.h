@@ -1,0 +1,55 @@
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+// What the player can queue for (/matchmaking/maps) and how to join a match server
+// (/matchmaking/matches/<id>/manual-connection).
+namespace competitive16
+{
+    struct QueueMap
+    {
+        std::string id;
+
+        // The map's display name, or the id when the backend sends none that can be drawn.
+        std::string name;
+    };
+
+    struct QueueMode
+    {
+        std::string id;
+
+        // The community's own name for the mode, or the id when it has none.
+        std::string name;
+        std::vector<QueueMap> maps;
+    };
+
+    struct ManualConnection
+    {
+        std::string host;
+        int port{};
+        std::string password;
+        std::string manual_token;
+    };
+
+    inline constexpr char kCatalogPath[] = "/matchmaking/maps";
+    inline constexpr char kRegionsPath[] = "/nodes";
+
+    // The modes this client can play, in the backend's order: those open to a client without the
+    // launcher's module, with at least one Counter-Strike 1.6 map. False for a malformed answer.
+    bool DecodeCatalog(std::string_view body, std::vector<QueueMode>& out);
+
+    // The ids of the regions that take players now (/nodes), each once. False for a malformed answer.
+    bool DecodeRegions(std::string_view body, std::vector<std::string>& out);
+
+    // Empty for a match id that cannot be part of a path.
+    std::string ManualConnectionPath(std::string_view match_id);
+
+    // False unless every field has the exact form the backend issues, so that ConnectCommand can
+    // place them in a console command unchanged.
+    bool DecodeManualConnection(std::string_view body, ManualConnection& out);
+
+    // The console command that joins the match server as this account.
+    std::string ConnectCommand(const ManualConnection& connection);
+} // namespace competitive16

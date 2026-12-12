@@ -6,6 +6,7 @@ include(GoogleTest)
 
 add_executable(${TARGET_NAME}
         AuthTests.cpp
+        CatalogTests.cpp
         MessagesTests.cpp
         QueueSessionTests.cpp
 )

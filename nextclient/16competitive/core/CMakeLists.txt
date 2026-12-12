@@ -7,6 +7,7 @@ find_package(taocpp-json CONFIG REQUIRED)
 # network library, so it all tests without them.
 add_library(${PROJECT_NAME} STATIC
         src/auth.cpp
+        src/catalog.cpp
         src/messages.cpp
         src/QueueSession.cpp
 )

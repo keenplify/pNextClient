@@ -83,15 +83,11 @@ namespace competitive16
         std::string match_id;
     };
 
-    // Decoding accepts only a host, port and password that can be handed to the engine's connect
-    // command unchanged; see IsSafeConnectValue.
+    // The match server is ready. The message's own address and password are not read: this client
+    // joins with the manual connection it asks the backend for (catalog.h).
     struct MatchConnect
     {
         std::string match_id;
-        std::string host;
-        int port{};
-        std::string password;
-        std::string join_token;
     };
 
     struct MatchCancelled
@@ -148,8 +144,4 @@ namespace competitive16
     // False for text that is not a message of the contract: malformed JSON, no type, or a known
     // type with a missing or unusable field. An unknown type decodes as Ignored.
     bool DecodeServerMessage(std::string_view text, ServerMessage& out);
-
-    // True for a non-empty value of printable ASCII without a blank, quote, semicolon or backslash:
-    // nothing that could end the argument it is passed in or start another console command.
-    bool IsSafeConnectValue(std::string_view value);
 } // namespace competitive16
