@@ -18,11 +18,18 @@ namespace competitive16
 {
     class ModePage;
 
-    // The server browser's 1.6 Competitive tab: the sign-in form, and the account once signed in.
-    // It also owns the tabs of the game modes, which it places right after itself.
+    // The server browser's 1.6 Competitive tab: the sign-in and register forms, and the account
+    // once signed in. It also owns the tabs of the game modes, which it places right after itself.
     class ProfilePage : public TabPage
     {
         DECLARE_CLASS_SIMPLE(ProfilePage, TabPage);
+
+        // One figure of the profile: its name above its value.
+        struct Stat
+        {
+            vgui2::Label* name{};
+            vgui2::Label* value{};
+        };
 
         CompetitiveClient client_;
         vgui2::PropertySheet* tabs_{};
@@ -34,22 +41,28 @@ namespace competitive16
         int shown_catalog_ = -1;
 
         bool browser_visible_{};
+        bool registering_{};
+
+        // What the controls currently show, to update them only on a change.
+        bool view_shown_{};
+        bool shown_registering_{};
         CompetitiveClient::Account shown_account_ = CompetitiveClient::Account::SignedOut;
+        std::string shown_username_;
+        int shown_figures_ = -1;
         std::wstring shown_status_;
-        std::wstring shown_profile_;
 
         vgui2::Label* status_{};
         vgui2::Label* username_label_{};
         vgui2::TextEntry* username_{};
+        vgui2::Label* email_label_{};
+        vgui2::TextEntry* email_{};
         vgui2::Label* password_label_{};
         vgui2::TextEntry* password_{};
-        vgui2::Button* sign_in_{};
+        vgui2::Button* submit_{};
+        vgui2::Button* switch_form_{};
         vgui2::Label* account_{};
-        vgui2::Label* level_label_{};
-        vgui2::Label* level_{};
-        vgui2::Label* mmr_label_{};
-        vgui2::Label* mmr_{};
         vgui2::Button* sign_out_{};
+        std::vector<Stat> stats_;
 
     public:
         ProfilePage(vgui2::Panel* parent, vgui2::PropertySheet* tabs);
@@ -61,7 +74,7 @@ namespace competitive16
     private:
         MESSAGE_FUNC(OnTextNewLine, "TextNewLine");
 
-        void SignIn();
+        void Submit();
         void SyncModeTabs();
         void UpdateView();
     };

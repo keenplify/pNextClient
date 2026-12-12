@@ -153,6 +153,39 @@ namespace competitive16
         return true;
     }
 
+    bool CompetitiveClient::Register(const std::string& username, const std::string& email,
+        const std::string& password)
+    {
+        if (request_ != Request::None || !token_.empty())
+        {
+            return false;
+        }
+
+        const char* slip = !IsValidUsername(username) ? "Competitive16_ErrorUsername"
+                           : !IsValidEmail(email)     ? "Competitive16_ErrorEmail"
+                           : !IsValidPassword(password) ? "Competitive16_ErrorPassword"
+                                                        : nullptr;
+
+        if (slip != nullptr)
+        {
+            SetNotice(slip);
+
+            return false;
+        }
+
+        // The answer to a registration is a session, like the answer to a sign-in.
+        if (!connection_.Send(HttpRequest{"POST", kRegisterPath, EncodeRegistration(username, email, password), {}}))
+        {
+            return false;
+        }
+
+        request_ = Request::SignIn;
+        notice_.clear();
+        UpdateStatus();
+
+        return true;
+    }
+
     void CompetitiveClient::SignOut()
     {
         // Ends the session on the backend too when the connection is free; the saved token is
@@ -244,6 +277,11 @@ namespace competitive16
     int CompetitiveClient::queued_mode() const
     {
         return queued_mode_;
+    }
+
+    const std::string& CompetitiveClient::username() const
+    {
+        return session_.player().username;
     }
 
     const Profile& CompetitiveClient::profile() const
@@ -427,6 +465,8 @@ namespace competitive16
         if (!response.ok)
         {
             notice_ = Text(response.error_code == "INVALID_CREDENTIALS" ? "Competitive16_ErrorCredentials"
+                           : response.error_code == "USERNAME_TAKEN"    ? "Competitive16_ErrorUsernameTaken"
+                           : response.error_code == "EMAIL_TAKEN"       ? "Competitive16_ErrorEmailTaken"
                                                                         : "Competitive16_ErrorServer");
 
             return;
@@ -527,7 +567,13 @@ namespace competitive16
 
         if (!profile_loaded_ && now >= next_profile_)
         {
-            if (connection_.Send(HttpRequest{"GET", kSessionPath, {}, token_}))
+            std::string path = ProfilePath(session_.player().player_id);
+
+            if (path.empty())
+            {
+                profile_loaded_ = true;
+            }
+            else if (connection_.Send(HttpRequest{"GET", path, {}, token_}))
             {
                 request_ = Request::Profile;
             }

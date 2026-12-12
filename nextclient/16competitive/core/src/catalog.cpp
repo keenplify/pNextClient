@@ -18,6 +18,7 @@ namespace competitive16
         constexpr size_t kMaxQueueMaps = 32;
         constexpr size_t kMaxModes = 32;
         constexpr size_t kMaxRegions = 16;
+        constexpr size_t kPlayerIdLength = 36;
         constexpr size_t kMaxPreviewNameLength = 100;
         constexpr std::string_view kPreviewDirectory = "/maps/previews/";
         constexpr size_t kMaxRegionIdLength = 32;
@@ -168,7 +169,7 @@ namespace competitive16
 
             double number = field->as<double>();
 
-            return number >= 0.0 && number <= 1000000.0 ? (int)number : 0;
+            return number >= 0.0 && number <= 1000000000.0 ? (int)number : 0;
         }
 
         // The path of a picture the backend serves from its own preview directory, or empty. Only
@@ -353,6 +354,28 @@ namespace competitive16
         return true;
     }
 
+    std::string ProfilePath(std::string_view player_id)
+    {
+        if (player_id.size() != kPlayerIdLength)
+        {
+            return {};
+        }
+
+        for (char c : player_id)
+        {
+            if (!(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') && !(c >= 'A' && c <= 'F') && c != '-')
+            {
+                return {};
+            }
+        }
+
+        std::string path = "/profile/players/";
+
+        path += player_id;
+
+        return path;
+    }
+
     bool DecodeProfile(std::string_view body, Profile& out)
     {
         tao::json::value root;
@@ -381,6 +404,11 @@ namespace competitive16
         out.mmr = FindInt(*player, "mmr");
         out.level = FindInt(*player, "level");
         out.level_title = title != nullptr && IsDisplayName(*title) ? *title : std::string();
+        out.wins = FindInt(*player, "wins");
+        out.losses = FindInt(*player, "losses");
+        out.kills = FindInt(*player, "kills");
+        out.deaths = FindInt(*player, "deaths");
+        out.assists = FindInt(*player, "assists");
 
         return true;
     }

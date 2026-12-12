@@ -23,6 +23,7 @@ namespace competitive16
     // The backend's own rules, checked before a request is sent.
     bool IsValidUsername(std::string_view username);
     bool IsValidPassword(std::string_view password);
+    bool IsValidEmail(std::string_view email);
 
     std::string EncodeSignIn(std::string_view username, std::string_view password);
 

@@ -4,6 +4,18 @@
 
 using namespace competitive16;
 
+TEST(Competitive16Auth, ChecksAnEmailForObviousSlips)
+{
+    EXPECT_TRUE(IsValidEmail("a@b.co"));
+    EXPECT_FALSE(IsValidEmail(""));
+    EXPECT_FALSE(IsValidEmail("ab.co"));
+    EXPECT_FALSE(IsValidEmail("@b.co"));
+    EXPECT_FALSE(IsValidEmail("a@"));
+    EXPECT_FALSE(IsValidEmail("a@b@c"));
+    EXPECT_FALSE(IsValidEmail("a b@c.d"));
+    EXPECT_FALSE(IsValidEmail(std::string(250, 'a') + "@b.co"));
+}
+
 TEST(Competitive16Auth, ChecksTheBackendsFieldRules)
 {
     EXPECT_TRUE(IsValidUsername("Ann_01"));

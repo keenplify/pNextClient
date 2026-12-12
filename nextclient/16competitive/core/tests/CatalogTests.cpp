@@ -95,12 +95,20 @@ TEST(Competitive16Catalog, ReadsTheProfile)
     Profile profile;
 
     ASSERT_TRUE(DecodeProfile(
-        R"({"expiresAt":"x","player":{"id":"1","username":"keen","mmr":891,"level":12,"levelTitle":"Gold II"}})",
+        R"({"player":{"id":"1","username":"keen","mmr":891,"level":12,"levelTitle":"Gold II","wins":44,"losses":112,)"
+        R"("kills":2275,"deaths":1393,"assists":338,"recentMatches":[{"a":[{"b":1}]}]}})",
         profile));
     EXPECT_EQ(profile.username, "keen");
     EXPECT_EQ(profile.mmr, 891);
     EXPECT_EQ(profile.level, 12);
     EXPECT_EQ(profile.level_title, "Gold II");
+    EXPECT_EQ(profile.wins, 44);
+    EXPECT_EQ(profile.losses, 112);
+    EXPECT_EQ(profile.kills, 2275);
+    EXPECT_EQ(profile.deaths, 1393);
+    EXPECT_EQ(profile.assists, 338);
+    EXPECT_EQ(ProfilePath("813b177a-f0ac-4a14-8656-cc290823b683"), "/profile/players/813b177a-f0ac-4a14-8656-cc290823b683");
+    EXPECT_TRUE(ProfilePath("../../auth/session").empty());
     EXPECT_FALSE(DecodeProfile(R"({"error":"INVALID_CREDENTIALS"})", profile));
 }
 

@@ -10,6 +10,7 @@ namespace competitive16
 {
     namespace
     {
+        constexpr size_t kMaxEmailLength = 254;
         constexpr size_t kMaxJsonNestingDepth = 16;
 
         constexpr size_t kMinUsernameLength = 3;
@@ -58,6 +59,28 @@ namespace competitive16
     bool IsValidPassword(std::string_view password)
     {
         return password.size() >= kMinPasswordLength && password.size() <= kMaxPasswordLength;
+    }
+
+    bool IsValidEmail(std::string_view email)
+    {
+        size_t at = email.find('@');
+
+        // The backend decides what a real address is; this only catches an obvious slip.
+        if (email.size() > kMaxEmailLength || at == std::string_view::npos || at == 0 || at + 1 == email.size() ||
+            email.find('@', at + 1) != std::string_view::npos)
+        {
+            return false;
+        }
+
+        for (char c : email)
+        {
+            if (c <= ' ' || c > '~')
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     std::string EncodeSignIn(std::string_view username, std::string_view password)

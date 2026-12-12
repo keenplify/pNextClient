@@ -92,6 +92,7 @@ namespace competitive16
 
         // False, with the reason on the status line, for an entry the backend would refuse.
         bool SignIn(const std::string& username, const std::string& password);
+        bool Register(const std::string& username, const std::string& email, const std::string& password);
         void SignOut();
 
         bool FindGame(size_t mode_index, std::vector<std::string> map_ids);
@@ -102,6 +103,9 @@ namespace competitive16
         QueuePhase phase() const;
         bool has_accepted() const;
         int queued_mode() const;
+
+        // The signed-in account's name, known as soon as the socket has authenticated.
+        const std::string& username() const;
 
         // The username is empty until the profile has arrived.
         const Profile& profile() const;

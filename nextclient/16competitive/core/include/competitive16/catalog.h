@@ -39,7 +39,7 @@ namespace competitive16
         std::string manual_token;
     };
 
-    // What the profile page shows about the account (/auth/session).
+    // What the profile page shows about the account (/profile/players/<id>).
     struct Profile
     {
         std::string username;
@@ -48,10 +48,14 @@ namespace competitive16
 
         // Empty when the backend sends none that can be drawn.
         std::string level_title;
+        int wins{};
+        int losses{};
+        int kills{};
+        int deaths{};
+        int assists{};
     };
 
     inline constexpr char kBackendHost[] = "16competitive.papamo.dev";
-    inline constexpr char kSessionPath[] = "/auth/session";
     inline constexpr char kSignOutPath[] = "/auth/logout";
     inline constexpr char kCatalogPath[] = "/matchmaking/maps";
     inline constexpr char kRegionsPath[] = "/nodes";
@@ -59,6 +63,9 @@ namespace competitive16
     // The modes this client can play, in the backend's order: those open to a client without the
     // launcher's module, with at least one Counter-Strike 1.6 map. False for a malformed answer.
     bool DecodeCatalog(std::string_view body, std::vector<QueueMode>& out);
+
+    // Empty for a player id that cannot be part of a path.
+    std::string ProfilePath(std::string_view player_id);
 
     // False for an answer without a username.
     bool DecodeProfile(std::string_view body, Profile& out);
